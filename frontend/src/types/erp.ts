@@ -1123,20 +1123,22 @@ export interface AutomationRule {
 
 export interface AutomationRunResult {
   mode: 'DEMO_SANDBOX' | string;
-  executedRules: number;
+  executedRules: number | Array<{ code: string; name: string; generatedCount: number }>;
   totalGenerated: number;
   byChannel: Record<string, number>;
   logs: NotificationLog[];
 }
 
 export interface NotificationIntegrationStatus {
-  id: string;
+  id?: string;
+  key?: string;
   name: string;
-  channel: string;
+  channel?: string;
   status: 'DEMO_SANDBOX' | 'CONNECTED' | 'READY' | string;
-  provider: string;
-  description: string;
-  envVars: string[];
+  provider?: string;
+  description?: string;
+  envVars?: string[];
+  requiredEnv?: string[];
 }
 
 export interface NotificationSummary {

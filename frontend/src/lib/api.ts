@@ -1707,7 +1707,19 @@ export const apiClient = {
 
     if (isDemoModeActive()) return loadDemo();
     try {
-      return await apiFetch<NotificationSummary>('/notifications/summary');
+      const summary = await apiFetch<NotificationSummary>('/notifications/summary');
+      return {
+        ...summary,
+        integrations: (summary.integrations || []).map((intg) => ({
+          ...intg,
+          id: intg.id || intg.key || intg.name,
+          channel: intg.channel || intg.key || 'INTEGRACIÓN',
+          description:
+            intg.description ||
+            'Conector preparado para el envío automático tras configurar las credenciales.',
+          envVars: intg.envVars ?? intg.requiredEnv ?? [],
+        })),
+      };
     } catch (err) {
       if (err instanceof ApiError && err.isNetworkOrDbDown) {
         setDemoModeActive(true);
@@ -1899,10 +1911,16 @@ export const apiClient = {
       };
     }
 
-    return apiFetch<AutomationRunResult>('/notifications/automations/run', {
+    const res = await apiFetch<AutomationRunResult>('/notifications/automations/run', {
       method: 'POST',
       body: JSON.stringify(input || {}),
     });
+    return {
+      ...res,
+      executedRules: Array.isArray(res.executedRules)
+        ? res.executedRules.length
+        : Number(res.executedRules || 0),
+    };
   },
 
   async sendTestNotification(

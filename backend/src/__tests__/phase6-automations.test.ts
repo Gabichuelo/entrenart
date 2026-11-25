@@ -175,7 +175,7 @@ describe('Fase 6: Piloto Automático del Gimnasio y Notificaciones Demo (Email/W
       1,
     );
     expect(overdue).toHaveLength(1);
-    expect(overdue[0]!.amount).toBe('55.00 €');
+    expect(overdue[0]!.amount).toBe('55.00');
 
     // 4. Clientes inactivos (> 14 días)
     const inactive = evaluateInactiveClients(

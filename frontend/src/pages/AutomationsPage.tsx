@@ -207,10 +207,13 @@ export function AutomationsPage() {
         ruleCode,
         forceDemo: ruleCode ? true : forceDemo,
       });
+      const executedCount = Array.isArray(res.executedRules)
+        ? res.executedRules.length
+        : Number(res.executedRules || 0);
       setFeedback(
         ruleCode
           ? `Regla ejecutada en Sandbox: ${res.totalGenerated} notificaciones generadas (${res.byChannel.EMAIL || 0} Email · ${res.byChannel.WHATSAPP || 0} WhatsApp).`
-          : `Piloto Automático ejecutado (${res.executedRules} reglas): ${res.totalGenerated} envíos demo generados.`,
+          : `Piloto Automático ejecutado (${executedCount} reglas): ${res.totalGenerated} envíos demo generados.`,
       );
       await loadAll();
     } catch (err) {
@@ -1047,21 +1050,23 @@ export function AutomationsPage() {
 
           <div className="grid gap-4 md:grid-cols-2">
             {(summary?.integrations || []).map((intg) => (
-              <Card key={intg.id}>
+              <Card key={intg.id || intg.key || intg.name}>
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
-                    <Badge variant="outline">{intg.channel}</Badge>
+                    <Badge variant="outline">{intg.channel || intg.key || 'INTEGRACIÓN'}</Badge>
                     <Badge variant={intg.status === 'READY' ? 'info' : 'warning'}>
                       {intg.status === 'DEMO_SANDBOX' ? 'Modo Demo Seguro' : 'Listo para Conectar'}
                     </Badge>
                   </div>
                   <CardTitle className="pt-1 text-base">{intg.name}</CardTitle>
-                  <CardDescription>{intg.description}</CardDescription>
+                  <CardDescription>
+                    {intg.description || 'Conector preparado para paso a producción.'}
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   <p className="font-semibold text-muted-foreground">Variables de entorno requeridas:</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {intg.envVars.map((v) => (
+                    {(intg.envVars ?? intg.requiredEnv ?? []).map((v) => (
                       <code key={v} className="rounded bg-muted px-2 py-0.5 font-mono text-[11px]">
                         {v}
                       </code>

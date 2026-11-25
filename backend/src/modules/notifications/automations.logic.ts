@@ -15,6 +15,7 @@ export interface ClassReminderSessionInput {
       lastName: string;
       email: string | null;
       phone: string | null;
+      qrAccessToken?: string;
       guardian?: { email: string | null; phone: string | null } | null;
     };
   }>;
@@ -38,6 +39,7 @@ export function evaluateUpcomingClassReminders(
     serviceName: string;
     venueName: string;
     date: string;
+    qrToken: string;
   }> = [];
 
   for (const s of sessions) {
@@ -64,6 +66,7 @@ export function evaluateUpcomingClassReminders(
         serviceName: s.service.name,
         venueName: s.venue.name,
         date: dateStr,
+        qrToken: b.client.qrAccessToken ?? '',
       });
     }
   }
@@ -186,7 +189,7 @@ export function evaluateOverduePayments(
       lastName: p.client.lastName,
       email: p.client.email,
       phone: p.client.phone,
-      amount: `${Number(p.amount).toFixed(2)} €`,
+      amount: Number(p.amount).toFixed(2),
       date: refDate.toISOString().slice(0, 10),
       invoiceNumber: p.invoice?.invoiceNumber ?? 'Recibo pendiente',
     });

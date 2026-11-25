@@ -119,27 +119,51 @@ export async function getNotificationSummary() {
     lastRunAt,
     integrations: [
       {
+        id: 'smtp-email',
         key: 'SMTP_EMAIL',
         name: 'Email Transaccional (SMTP / Resend)',
+        channel: 'EMAIL',
+        provider: 'SMTP / Resend',
         status: 'DEMO_SANDBOX',
+        description:
+          'Envía recordatorios, recibos, altas QR y recuperaciones desde tu dominio corporativo @entrenar-t.es.',
+        envVars: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'],
         requiredEnv: ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS'],
       },
       {
+        id: 'whatsapp-cloud',
         key: 'WHATSAPP_CLOUD',
         name: 'Meta WhatsApp Cloud API',
+        channel: 'WHATSAPP',
+        provider: 'Meta Cloud API / Twilio',
         status: 'DEMO_SANDBOX',
+        description:
+          'Plantillas aprobadas de WhatsApp Business para avisos 24h, renovaciones y enlaces directos sin intervención manual.',
+        envVars: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN'],
         requiredEnv: ['WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_ACCESS_TOKEN'],
       },
       {
+        id: 'webhook-orchestrator',
         key: 'WEBHOOK_ORCHESTRATOR',
         name: 'Webhook Externo (n8n / Make)',
+        channel: 'WEBHOOK',
+        provider: 'n8n / Make',
         status: 'DEMO_SANDBOX',
+        description:
+          'Reenvía eventos del gimnasio en JSON firmado para encadenar flujos externos de CRM o encuestas.',
+        envVars: ['AUTOMATION_WEBHOOK_URL', 'AUTOMATION_WEBHOOK_SECRET'],
         requiredEnv: ['AUTOMATION_WEBHOOK_URL', 'AUTOMATION_WEBHOOK_SECRET'],
       },
       {
+        id: 'cron-worker',
         key: 'CRON_WORKER',
         name: 'Motor Programado (Piloto Automático)',
-        status: 'MANUAL_Y_REACTIVO_ACTIVO',
+        channel: 'SCHEDULER',
+        provider: 'Node Scheduler / BullMQ',
+        status: 'READY',
+        description:
+          'Ejecuta automáticamente las 8 reglas por horario o tras altas, pagos y lista de espera en modo reactivo.',
+        envVars: ['NOTIFICATION_MODE=production'],
         requiredEnv: ['NOTIFICATION_MODE=production'],
       },
     ],
@@ -379,6 +403,7 @@ export async function runAutomations(
             serviceName: m.serviceName,
             venueName: m.venueName,
             date: m.date,
+            qrToken: m.qrToken || 'Disponible en tu ficha',
           },
           metadata: { bookingId: m.bookingId, sessionId: m.sessionId },
         }));
@@ -528,7 +553,7 @@ export async function runAutomations(
             firstName: fallbackClient.firstName,
             serviceName: 'Entrenamientos Grupales',
             venueName: 'Centro ENTRENAR-T',
-            amount: '65.00 €',
+            amount: '65.00',
             date: now.toISOString().slice(0, 10),
             qrToken: fallbackClient.qrAccessToken,
           },
@@ -669,7 +694,7 @@ export async function sendDemoTestNotification(
     serviceName: 'ENTRENAR-T',
     venueName: 'Centro ENTRENAR-T',
     qrToken: client?.qrAccessToken ?? 'ENT-DEMO-QR',
-    amount: '65.00 €',
+    amount: '65.00',
     date: new Date().toISOString().slice(0, 10),
   };
 
