@@ -201,6 +201,7 @@ export async function deleteNotificationTemplate(
 export async function listNotificationLogs(filters: {
   demandId?: string;
   serviceId?: string;
+  clientId?: string;
   channel?: NotificationChannel;
   trigger?: NotificationTrigger;
   limit?: number;
@@ -209,6 +210,7 @@ export async function listNotificationLogs(filters: {
     where: {
       ...(filters.demandId ? { demandId: filters.demandId } : {}),
       ...(filters.serviceId ? { serviceId: filters.serviceId } : {}),
+      ...(filters.clientId ? { clientId: filters.clientId } : {}),
       ...(filters.channel ? { channel: filters.channel } : {}),
       ...(filters.trigger ? { trigger: filters.trigger } : {}),
     },
@@ -226,18 +228,47 @@ export async function listNotificationLogs(filters: {
           status: true,
         },
       },
+      client: {
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          phone: true,
+          qrAccessToken: true,
+        },
+      },
+      automationRule: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          category: true,
+        },
+      },
     },
     orderBy: { createdAt: 'desc' },
-    take: filters.limit ?? 50,
+    take: filters.limit ?? 80,
   });
 
-  return logs.map((log) => ({
-    ...log,
-    whatsappUrl:
-      log.channel === 'WHATSAPP'
-        ? buildWhatsAppUrl(log.recipientPhone ?? log.demand?.applicantPhone, log.bodyRendered)
-        : null,
-  }));
+  return logs.map((log) => {
+    const metaObj =
+      log.metadataJson && typeof log.metadataJson === 'object'
+        ? (log.metadataJson as Record<string, unknown>)
+        : {};
+    const metaWaUrl = typeof metaObj.whatsappUrl === 'string' ? metaObj.whatsappUrl : null;
+    return {
+      ...log,
+      whatsappUrl:
+        metaWaUrl ??
+        (log.channel === 'WHATSAPP'
+          ? buildWhatsAppUrl(
+              log.recipientPhone ?? log.client?.phone ?? log.demand?.applicantPhone,
+              log.bodyRendered,
+            )
+          : null),
+    };
+  });
 }
 
 function buildDefaultFrontendUrl(slug?: string): string {

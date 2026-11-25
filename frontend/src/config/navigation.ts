@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   UserCheck,
   Users,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/types/erp';
@@ -20,7 +21,7 @@ export interface NavItemConfig {
   path: string;
   icon: LucideIcon;
   roles: Role[];
-  phase: 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4' | 'Fase 5';
+  phase: 'Fase 1' | 'Fase 2' | 'Fase 3' | 'Fase 4' | 'Fase 5' | 'Fase 6';
   description: string;
   keywords: string[];
   mobilePrimary?: boolean;
@@ -144,6 +145,17 @@ export const NAV_ITEMS: NavItemConfig[] = [
     phase: 'Fase 5',
     description: 'Proveedores, gastos por sede y rentabilidad multi-centro',
     keywords: ['gastos', 'proveedores', 'compras', 'rentabilidad'],
+  },
+  {
+    id: 'automatizaciones',
+    label: 'Automatizaciones',
+    shortLabel: 'Piloto',
+    path: '/automatizaciones',
+    icon: Zap,
+    roles: ['SUPER_ADMIN', 'ADMIN_RECEPCION'],
+    phase: 'Fase 6',
+    description: 'Piloto automático y centro de notificaciones demo (Email/WhatsApp)',
+    keywords: ['automatizaciones', 'email', 'whatsapp', 'notificaciones', 'piloto'],
   },
 ];
 

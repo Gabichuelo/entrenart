@@ -3,12 +3,14 @@ import {
   ClientType,
   DocumentStatus,
   MembershipStatus,
+  NotificationTrigger,
   type Prisma,
   type Role,
 } from '@prisma/client';
 import { recordAuditLog } from '../../shared/audit';
 import { BadRequestError, ForbiddenError, NotFoundError } from '../../shared/errors';
 import { prisma } from '../../shared/prisma';
+import { dispatchEventNotification } from '../notifications/automations.service';
 import { buildClientProfilePdfBuffer } from './clients.pdf';
 import {
   type AssignMembershipInput,
@@ -203,8 +205,8 @@ export async function createClient(
     }
   }
 
-  return prisma.$transaction(async (tx) => {
-    const client = await tx.clientProfile.create({
+  const client = await prisma.$transaction(async (tx) => {
+    const created = await tx.clientProfile.create({
       data: {
         userId: input.userId ?? null,
         clientType: input.clientType,
@@ -243,12 +245,12 @@ export async function createClient(
         actorRole: actor.role,
         action: 'CLIENT_CREATE',
         entityType: 'ClientProfile',
-        entityId: client.id,
+        entityId: created.id,
         afterData: {
-          clientType: client.clientType,
-          firstName: client.firstName,
-          lastName: client.lastName,
-          qrAccessToken: client.qrAccessToken,
+          clientType: created.clientType,
+          firstName: created.firstName,
+          lastName: created.lastName,
+          qrAccessToken: created.qrAccessToken,
         },
         ipAddress: actor.ipAddress,
         userAgent: actor.userAgent,
@@ -256,8 +258,26 @@ export async function createClient(
       tx,
     );
 
-    return client;
+    return created;
   });
+
+  await dispatchEventNotification({
+    clientId: client.id,
+    trigger: NotificationTrigger.CLIENT_WELCOME,
+    recipientName: `${client.firstName} ${client.lastName}`,
+    recipientEmail: client.guardian?.email ?? client.email,
+    recipientPhone: client.guardian?.phone ?? client.phone,
+    subject: '¡Bienvenido/a a ENTRENAR-T! Tu acceso QR ya está activo',
+    bodyTemplate:
+      'Hola {{firstName}}, bienvenido/a a ENTRENAR-T. Tu código QR personal de acceso es {{qrToken}}. ¡Nos vemos entrenando!',
+    vars: {
+      firstName: client.firstName,
+      qrToken: client.qrAccessToken,
+    },
+    metadata: { clientType: client.clientType },
+  });
+
+  return client;
 }
 
 export async function updateClient(

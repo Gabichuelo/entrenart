@@ -1,8 +1,18 @@
 import { type NotificationChannel, type NotificationTrigger } from '@prisma/client';
 import { type NextFunction, type Request, type Response } from 'express';
 import {
+  getNotificationSummary,
+  listAutomationRules,
+  runAutomations,
+  sendDemoTestNotification,
+  updateAutomationRule,
+} from './automations.service';
+import {
   type CreateTemplateInput,
+  type RunAutomationsInput,
+  type SendDemoTestInput,
   type SendNotificationInput,
+  type UpdateAutomationRuleInput,
   type UpdateTemplateInput,
 } from './notifications.schema';
 import {
@@ -13,6 +23,90 @@ import {
   sendManualNotification,
   updateNotificationTemplate,
 } from './notifications.service';
+
+export async function summaryHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const summary = await getNotificationSummary();
+    res.status(200).json(summary);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listAutomationsHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const rules = await listAutomationRules();
+    res.status(200).json({ rules });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateAutomationHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const rule = await updateAutomationRule(
+      req.params.id!,
+      req.body as UpdateAutomationRuleInput,
+      {
+        userId: req.user!.userId,
+        role: req.user!.role,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      },
+    );
+    res.status(200).json({ rule });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function runAutomationsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await runAutomations(req.body as RunAutomationsInput, {
+      userId: req.user!.userId,
+      role: req.user!.role,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function sendDemoTestHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  try {
+    const result = await sendDemoTestNotification(req.body as SendDemoTestInput, {
+      userId: req.user!.userId,
+      role: req.user!.role,
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
 
 export async function listTemplatesHandler(
   req: Request,
@@ -99,6 +193,7 @@ export async function listLogsHandler(
     const logs = await listNotificationLogs({
       demandId: typeof req.query.demandId === 'string' ? req.query.demandId : undefined,
       serviceId: typeof req.query.serviceId === 'string' ? req.query.serviceId : undefined,
+      clientId: typeof req.query.clientId === 'string' ? req.query.clientId : undefined,
       channel: req.query.channel as NotificationChannel | undefined,
       trigger: req.query.trigger as NotificationTrigger | undefined,
       limit: typeof req.query.limit === 'number' ? req.query.limit : undefined,

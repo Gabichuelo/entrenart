@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { canRoleAccessPath, getDefaultRouteForRole } from '@/config/navigation';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AutomationsPage } from '@/pages/AutomationsPage';
 import { BillingVerifactuPage } from '@/pages/BillingVerifactuPage';
 import { CalendarBookingsPage } from '@/pages/CalendarBookingsPage';
 import { CrmClientsPage } from '@/pages/CrmClientsPage';
@@ -147,6 +148,14 @@ export function App() {
               element={
                 <ProtectedRoute path="/gastos">
                   <ExpensesSuppliersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/automatizaciones"
+              element={
+                <ProtectedRoute path="/automatizaciones">
+                  <AutomationsPage />
                 </ProtectedRoute>
               }
             />

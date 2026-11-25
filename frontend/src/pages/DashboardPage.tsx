@@ -13,6 +13,7 @@ import {
   Sparkles,
   TrendingUp,
   Users,
+  Zap,
 } from 'lucide-react';
 import { ExportButtons } from '@/components/shared/ExportButtons';
 import { Badge } from '@/components/ui/badge';
@@ -23,7 +24,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ROLE_META, VENUE_TYPE_LABELS } from '@/data/demoSeed';
 import { apiClient } from '@/lib/api';
 import { cn, formatCurrency } from '@/lib/utils';
-import type { ExecutiveAnalytics, Service, Venue } from '@/types/erp';
+import type { ExecutiveAnalytics, NotificationSummary, Service, Venue } from '@/types/erp';
 
 const ROADMAP_PHASES = [
   {
@@ -76,6 +77,7 @@ export function DashboardPage() {
   const [todaySessionsCount, setTodaySessionsCount] = React.useState<number>(0);
   const [openAlertsCount, setOpenAlertsCount] = React.useState<number>(0);
   const [clockStateLabel, setClockStateLabel] = React.useState<string>('Listo');
+  const [notifSummary, setNotifSummary] = React.useState<NotificationSummary | null>(null);
   const [loading, setLoading] = React.useState(true);
 
   const isAdmin = user?.role === 'SUPER_ADMIN' || user?.role === 'ADMIN_RECEPCION';
@@ -99,8 +101,9 @@ export function DashboardPage() {
         .catch(() => []),
       isAdmin || isWorker ? apiClient.listHrAlerts().catch(() => []) : Promise.resolve([]),
       isAdmin || isWorker ? apiClient.getTodayClockStatus().catch(() => null) : Promise.resolve(null),
+      isAdmin ? apiClient.getNotificationSummary().catch(() => null) : Promise.resolve(null),
     ])
-      .then(([catalog, demandsList, clientsList, todaySessions, hrAlerts, clockStatus]) => {
+      .then(([catalog, demandsList, clientsList, todaySessions, hrAlerts, clockStatus, autoSum]) => {
         if (!active) return;
         setVenues(catalog.venues);
         setServices(catalog.services);
@@ -108,6 +111,7 @@ export function DashboardPage() {
         setClientsCount(clientsList.length);
         setTodaySessionsCount(todaySessions.length);
         setOpenAlertsCount(hrAlerts.filter((a) => !a.isResolved).length);
+        if (autoSum) setNotifSummary(autoSum);
         if (clockStatus) {
           setClockStateLabel(
             clockStatus.state === 'WORKING'
@@ -521,6 +525,39 @@ export function DashboardPage() {
           })}
         </div>
       </section>
+
+      {/* Piloto Automático (Admins) */}
+      {isAdmin && (
+        <Card className="border-orange-200/80 bg-gradient-to-r from-orange-50/70 via-card to-emerald-50/40">
+          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-orange-500 text-white">
+                  <Zap className="h-4 w-4" />
+                </span>
+                <h2 className="text-base font-semibold text-foreground">
+                  Piloto Automático (Email &amp; WhatsApp Demo)
+                </h2>
+                <Badge variant="warning" className="text-[11px]">
+                  Modo Demo / Sandbox
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {notifSummary
+                  ? `${notifSummary.activeRules}/${notifSummary.totalRules} reglas activas · ${notifSummary.byChannel.EMAIL} Emails y ${notifSummary.byChannel.WHATSAPP} WhatsApps simulados en Buzón Demo.`
+                  : 'Automatizaciones de recordatorios 24h, impagos, retención, cumpleaños y alertas RRHH.'}
+              </p>
+            </div>
+            <Link
+              to="/automatizaciones"
+              className={cn(buttonVariants({ variant: 'default', size: 'sm' }), 'shrink-0 gap-1.5')}
+            >
+              <Zap className="h-3.5 w-3.5" />
+              Abrir Piloto Automático
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Roadmap Fases 1-5 */}
       <Card>

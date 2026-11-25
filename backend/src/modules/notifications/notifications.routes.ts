@@ -9,17 +9,25 @@ import {
 import {
   createTemplateHandler,
   deleteTemplateHandler,
+  listAutomationsHandler,
   listLogsHandler,
   listTemplatesHandler,
+  runAutomationsHandler,
+  sendDemoTestHandler,
   sendNotificationHandler,
+  summaryHandler,
+  updateAutomationHandler,
   updateTemplateHandler,
 } from './notifications.controller';
 import {
   createTemplateSchema,
   listLogsQuerySchema,
   listTemplatesQuerySchema,
+  runAutomationsSchema,
+  sendDemoTestSchema,
   sendNotificationSchema,
   templateIdParamSchema,
+  updateAutomationRuleSchema,
   updateTemplateSchema,
 } from './notifications.schema';
 
@@ -30,6 +38,21 @@ notificationsRouter.use(
   enforceInspectorReadOnly,
   requireRoles('SUPER_ADMIN', 'ADMIN_RECEPCION'),
 );
+
+notificationsRouter.get('/summary', summaryHandler);
+notificationsRouter.get('/automations', listAutomationsHandler);
+notificationsRouter.patch(
+  '/automations/:id',
+  validateParams(templateIdParamSchema),
+  validateBody(updateAutomationRuleSchema),
+  updateAutomationHandler,
+);
+notificationsRouter.post(
+  '/automations/run',
+  validateBody(runAutomationsSchema),
+  runAutomationsHandler,
+);
+notificationsRouter.post('/test', validateBody(sendDemoTestSchema), sendDemoTestHandler);
 
 notificationsRouter.get('/templates', validateQuery(listTemplatesQuerySchema), listTemplatesHandler);
 notificationsRouter.post('/templates', validateBody(createTemplateSchema), createTemplateHandler);

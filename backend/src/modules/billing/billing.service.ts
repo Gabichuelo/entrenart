@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   InvoiceStatus,
   InvoiceType,
+  NotificationTrigger,
   PaymentMethod,
   PaymentStatus,
   type Prisma,
@@ -17,6 +18,7 @@ import {
   verifyVerifactuChain,
 } from '../../shared/verifactu';
 import { computeWorkedMinutes } from '../hr/hr.logic';
+import { dispatchEventNotification } from '../notifications/automations.service';
 import {
   buildSepaPain008Xml,
   buildVerifactuAeatXml,
@@ -293,7 +295,7 @@ export async function createInvoice(
   const now = new Date();
   const issueDateIso = now.toISOString().slice(0, 10);
 
-  return prisma.$transaction(async (tx) => {
+  const createdInvoice = await prisma.$transaction(async (tx) => {
     const series = await resolveSeriesInTx(tx, input.invoiceType, input.seriesId);
     const sequenceNumber = series.nextSequence;
 
@@ -439,6 +441,33 @@ export async function createInvoice(
 
     return serializeInvoice(invoice);
   });
+
+  if (createdInvoice.invoiceType !== InvoiceType.PRESUPUESTO && createdInvoice.clientId) {
+    const client = await prisma.clientProfile.findUnique({
+      where: { id: createdInvoice.clientId },
+      select: { firstName: true, lastName: true, email: true, phone: true },
+    });
+    if (client) {
+      await dispatchEventNotification({
+        clientId: createdInvoice.clientId,
+        trigger: NotificationTrigger.INVOICE_ISSUED,
+        recipientName: `${client.firstName} ${client.lastName}`,
+        recipientEmail: client.email,
+        recipientPhone: client.phone,
+        subject: `Nueva factura ${createdInvoice.invoiceNumber} emitida (VERI*FACTU)`,
+        bodyTemplate:
+          'Hola {{firstName}}, hemos emitido tu factura {{invoiceNumber}} por importe de {{amount}}. Gracias por confiar en ENTRENAR-T.',
+        vars: {
+          firstName: client.firstName,
+          invoiceNumber: createdInvoice.invoiceNumber,
+          amount: `${createdInvoice.totalAmount.toFixed(2)} €`,
+        },
+        metadata: { invoiceId: createdInvoice.id, invoiceNumber: createdInvoice.invoiceNumber },
+      });
+    }
+  }
+
+  return createdInvoice;
 }
 
 export async function rectifyInvoice(
@@ -881,7 +910,7 @@ export async function createPayment(
   input: CreatePaymentInput,
   actor: { userId: string; role: Role; ipAddress?: string; userAgent?: string },
 ) {
-  return prisma.$transaction(async (tx) => {
+  const createdPayment = await prisma.$transaction(async (tx) => {
     const payment = await tx.payment.create({
       data: {
         invoiceId: input.invoiceId ?? null,
@@ -896,7 +925,17 @@ export async function createPayment(
         notes: input.notes ?? null,
       },
       include: {
-        client: { select: { id: true, firstName: true, lastName: true, iban: true, sepaMandateRef: true } },
+        client: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            phone: true,
+            iban: true,
+            sepaMandateRef: true,
+          },
+        },
         invoice: { select: { id: true, invoiceNumber: true } },
       },
     });
@@ -917,6 +956,27 @@ export async function createPayment(
 
     return { ...payment, amount: Number(payment.amount) };
   });
+
+  if (createdPayment.status === PaymentStatus.PAID) {
+    await dispatchEventNotification({
+      clientId: createdPayment.clientId,
+      trigger: NotificationTrigger.PAYMENT_RECEIVED,
+      recipientName: `${createdPayment.client.firstName} ${createdPayment.client.lastName}`,
+      recipientEmail: createdPayment.client.email,
+      recipientPhone: createdPayment.client.phone,
+      subject: 'Confirmación de cobro recibido - ENTRENAR-T',
+      bodyTemplate:
+        'Hola {{firstName}}, confirmamos el cobro de {{amount}} ({{invoiceNumber}}). ¡Muchas gracias!',
+      vars: {
+        firstName: createdPayment.client.firstName,
+        amount: `${createdPayment.amount.toFixed(2)} €`,
+        invoiceNumber: createdPayment.invoice?.invoiceNumber ?? createdPayment.reference ?? 'Cuota ENTRENAR-T',
+      },
+      metadata: { paymentId: createdPayment.id },
+    });
+  }
+
+  return createdPayment;
 }
 
 export async function updatePaymentStatus(
@@ -929,7 +989,7 @@ export async function updatePaymentStatus(
     throw new NotFoundError('Pago no encontrado', 'PAYMENT_NOT_FOUND');
   }
 
-  return prisma.$transaction(async (tx) => {
+  const updatedPayment = await prisma.$transaction(async (tx) => {
     const updated = await tx.payment.update({
       where: { id },
       data: {
@@ -939,7 +999,7 @@ export async function updatePaymentStatus(
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
       },
       include: {
-        client: { select: { id: true, firstName: true, lastName: true } },
+        client: { select: { id: true, firstName: true, lastName: true, email: true, phone: true } },
         invoice: { select: { id: true, invoiceNumber: true } },
       },
     });
@@ -961,6 +1021,27 @@ export async function updatePaymentStatus(
 
     return { ...updated, amount: Number(updated.amount) };
   });
+
+  if (updatedPayment.status === PaymentStatus.PAID && existing.status !== PaymentStatus.PAID) {
+    await dispatchEventNotification({
+      clientId: updatedPayment.clientId,
+      trigger: NotificationTrigger.PAYMENT_RECEIVED,
+      recipientName: `${updatedPayment.client.firstName} ${updatedPayment.client.lastName}`,
+      recipientEmail: updatedPayment.client.email,
+      recipientPhone: updatedPayment.client.phone,
+      subject: 'Confirmación de cobro recibido - ENTRENAR-T',
+      bodyTemplate:
+        'Hola {{firstName}}, hemos registrado tu pago de {{amount}} ({{invoiceNumber}}). ¡Muchas gracias!',
+      vars: {
+        firstName: updatedPayment.client.firstName,
+        amount: `${updatedPayment.amount.toFixed(2)} €`,
+        invoiceNumber: updatedPayment.invoice?.invoiceNumber ?? updatedPayment.reference ?? 'Recibo ENTRENAR-T',
+      },
+      metadata: { paymentId: updatedPayment.id },
+    });
+  }
+
+  return updatedPayment;
 }
 
 export async function listSepaRemittances() {

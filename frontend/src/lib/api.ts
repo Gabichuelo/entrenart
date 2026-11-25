@@ -4,6 +4,7 @@ import {
   DEMO_ACCOUNTS,
   DEMO_ACTIVITY_GROUPS,
   DEMO_AGREEMENT,
+  DEMO_AUTOMATION_RULES,
   DEMO_CLIENTS,
   DEMO_DEMANDS,
   DEMO_EMPLOYEES,
@@ -34,6 +35,8 @@ import type {
   AccessCheckIn,
   ActivityGroup,
   AuthResponse,
+  AutomationRule,
+  AutomationRunResult,
   Booking,
   CancelBookingResult,
   ClassSession,
@@ -49,6 +52,7 @@ import type {
   CreateVenuePayload,
   DemandStatus,
   DemandSubmission,
+  DemoTestNotificationPayload,
   DocumentCategory,
   DocumentSource,
   DocumentStatus,
@@ -79,7 +83,9 @@ import type {
   MembershipPlan,
   MembershipStatus,
   NotificationChannel,
+  NotificationIntegrationStatus,
   NotificationLog,
+  NotificationSummary,
   NotificationTrigger,
   Payment,
   PaymentMethod,
@@ -122,6 +128,7 @@ const STORAGE_KEYS = {
   demoDemands: 'entrenart_demo_demands',
   demoNotifTemplates: 'entrenart_demo_notif_templates',
   demoNotifLogs: 'entrenart_demo_notif_logs',
+  demoAutomationRules: 'entrenart_demo_automation_rules',
   demoClients: 'entrenart_demo_clients',
   demoPlans: 'entrenart_demo_plans',
   demoGroups: 'entrenart_demo_groups',
@@ -284,6 +291,146 @@ export function buildWhatsAppLink(phone: string | null | undefined, message: str
   const cleanPhone = (phone || '').replace(/[^\d]/g, '');
   const encoded = encodeURIComponent(message);
   return cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+}
+
+const DEMO_INTEGRATIONS: NotificationIntegrationStatus[] = [
+  {
+    id: 'smtp-resend',
+    name: 'SMTP / Resend Email',
+    channel: 'EMAIL',
+    status: 'DEMO_SANDBOX',
+    provider: 'SMTP_SANDBOX',
+    description:
+      'Entrega simulada en Buzón Demo con cabecera corporativa ENTRENAR-T sin enviar correos externos.',
+    envVars: ['NOTIFICATION_MODE=live', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'RESEND_API_KEY'],
+  },
+  {
+    id: 'meta-whatsapp',
+    name: 'Meta WhatsApp Cloud API',
+    channel: 'WHATSAPP',
+    status: 'DEMO_SANDBOX',
+    provider: 'WHATSAPP_SANDBOX',
+    description:
+      'Burbuja WhatsApp simulada + enlace directo wa.me para validar mensajes con teléfono real sin coste por plantilla.',
+    envVars: ['NOTIFICATION_MODE=live', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'],
+  },
+  {
+    id: 'n8n-make-webhook',
+    name: 'Webhook n8n / Make',
+    channel: 'WEBHOOK',
+    status: 'READY',
+    provider: 'WEBHOOK_JSON',
+    description:
+      'Disparo desacoplado de eventos CRM, reservas, cobros VERI*FACTU y RRHH listo para conectar flujos externos.',
+    envVars: ['AUTOMATION_WEBHOOK_URL', 'AUTOMATION_WEBHOOK_SECRET'],
+  },
+  {
+    id: 'cron-scheduler',
+    name: 'Cron Automático',
+    channel: 'SCHEDULER',
+    status: 'DEMO_SANDBOX',
+    provider: 'NODE_CRON_INTERNAL',
+    description:
+      'Motor de 8 reglas horarias y diarias listo para ejecución manual bajo demanda o scheduler en servidor.',
+    envVars: ['ENABLE_AUTOMATION_CRON=true', 'AUTOMATION_TZ=Europe/Madrid'],
+  },
+];
+
+function appendDemoSandboxLog(params: {
+  channel: NotificationChannel;
+  trigger: NotificationTrigger;
+  recipientName?: string | null;
+  recipientEmail?: string | null;
+  recipientPhone?: string | null;
+  subject?: string | null;
+  bodyRendered: string;
+  clientId?: string | null;
+  serviceId?: string | null;
+  demandId?: string | null;
+  automationRuleId?: string | null;
+  ruleCode?: string;
+}): NotificationLog {
+  const nowIso = new Date().toISOString();
+  const status =
+    params.channel === 'EMAIL'
+      ? 'DEMO_EMAIL_DELIVERED'
+      : params.channel === 'WHATSAPP'
+        ? 'DEMO_WHATSAPP_DELIVERED'
+        : 'DEMO_SENT';
+  const provider =
+    params.channel === 'EMAIL'
+      ? 'SMTP_SANDBOX'
+      : params.channel === 'WHATSAPP'
+        ? 'WHATSAPP_SANDBOX'
+        : 'IN_APP_SANDBOX';
+  const whatsappUrl =
+    params.channel === 'WHATSAPP'
+      ? buildWhatsAppLink(params.recipientPhone, params.bodyRendered)
+      : undefined;
+
+  const log: NotificationLog = {
+    id: `nlog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    serviceId: params.serviceId ?? null,
+    demandId: params.demandId ?? null,
+    clientId: params.clientId ?? null,
+    automationRuleId: params.automationRuleId ?? null,
+    recipientEmail: params.recipientEmail ?? null,
+    recipientPhone: params.recipientPhone ?? null,
+    channel: params.channel,
+    trigger: params.trigger,
+    subject: params.subject ?? null,
+    bodyRendered: params.bodyRendered,
+    status,
+    metadataJson: {
+      deliveryMode: 'DEMO_SANDBOX',
+      provider,
+      recipientName: params.recipientName || null,
+      ruleCode: params.ruleCode || null,
+    },
+    sentAt: nowIso,
+    createdAt: nowIso,
+    whatsappUrl,
+  };
+
+  const existing = readDemoStore<NotificationLog>(STORAGE_KEYS.demoNotifLogs, DEMO_NOTIFICATION_LOGS);
+  writeDemoStore(STORAGE_KEYS.demoNotifLogs, [log, ...existing]);
+  return log;
+}
+
+function dispatchDemoClientEvent(params: {
+  client?: ClientProfile | null;
+  recipientName?: string;
+  trigger: NotificationTrigger;
+  subject: string;
+  body: string;
+  ruleCode: string;
+}): void {
+  const cli = params.client;
+  if (!cli) return;
+  const recipientName = params.recipientName || `${cli.firstName} ${cli.lastName}`;
+  if (cli.email) {
+    appendDemoSandboxLog({
+      channel: 'EMAIL',
+      trigger: params.trigger,
+      recipientName,
+      recipientEmail: cli.email,
+      subject: params.subject,
+      bodyRendered: params.body,
+      clientId: cli.id,
+      ruleCode: params.ruleCode,
+    });
+  }
+  if (cli.phone) {
+    appendDemoSandboxLog({
+      channel: 'WHATSAPP',
+      trigger: params.trigger,
+      recipientName,
+      recipientPhone: cli.phone,
+      bodyRendered: params.body,
+      clientId: cli.id,
+      ruleCode: params.ruleCode,
+    });
+  }
 }
 
 export class ApiError extends Error {
@@ -1439,34 +1586,83 @@ export const apiClient = {
     return res.template;
   },
 
-  async listNotificationLogs(): Promise<NotificationLog[]> {
+  async listNotificationLogs(filters?: {
+    channel?: NotificationChannel | 'ALL';
+    trigger?: NotificationTrigger | 'ALL';
+  }): Promise<NotificationLog[]> {
     const loadDemo = () => {
       const logs = readDemoStore<NotificationLog>(
         STORAGE_KEYS.demoNotifLogs,
         DEMO_NOTIFICATION_LOGS,
       );
       const services = getDemoServicesState();
+      const clients = readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS);
+      const rules = readDemoStore<AutomationRule>(
+        STORAGE_KEYS.demoAutomationRules,
+        DEMO_AUTOMATION_RULES,
+      );
       const sMap = new Map(services.map((s) => [s.id, s]));
-      return logs.map((l) => ({
-        ...l,
-        whatsappUrl:
-          l.whatsappUrl ||
-          (l.channel === 'WHATSAPP' ? buildWhatsAppLink(l.recipientPhone, l.bodyRendered) : undefined),
-        service:
-          l.service ||
-          (l.serviceId && sMap.get(l.serviceId)
-            ? {
-                id: sMap.get(l.serviceId)!.id,
-                name: sMap.get(l.serviceId)!.name,
-                code: sMap.get(l.serviceId)!.code,
-              }
-            : null),
-      }));
+      const cMap = new Map(clients.map((c) => [c.id, c]));
+      const rMap = new Map(rules.map((r) => [r.id, r]));
+
+      return logs
+        .map((l) => {
+          const svc = l.serviceId ? sMap.get(l.serviceId) : undefined;
+          const cli = l.clientId ? cMap.get(l.clientId) : undefined;
+          const rule = l.automationRuleId ? rMap.get(l.automationRuleId) : undefined;
+          return {
+            ...l,
+            whatsappUrl:
+              l.whatsappUrl ||
+              (l.channel === 'WHATSAPP'
+                ? buildWhatsAppLink(l.recipientPhone, l.bodyRendered)
+                : undefined),
+            service:
+              l.service ||
+              (svc ? { id: svc.id, name: svc.name, code: svc.code } : null),
+            client:
+              l.client ||
+              (cli
+                ? {
+                    id: cli.id,
+                    firstName: cli.firstName,
+                    lastName: cli.lastName,
+                    email: cli.email,
+                    phone: cli.phone,
+                    qrAccessToken: cli.qrAccessToken,
+                  }
+                : null),
+            automationRule:
+              l.automationRule ||
+              (rule
+                ? {
+                    id: rule.id,
+                    code: rule.code,
+                    name: rule.name,
+                    category: rule.category,
+                  }
+                : null),
+          };
+        })
+        .filter((l) => {
+          if (filters?.channel && filters.channel !== 'ALL' && l.channel !== filters.channel) {
+            return false;
+          }
+          if (filters?.trigger && filters.trigger !== 'ALL' && l.trigger !== filters.trigger) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     };
 
     if (isDemoModeActive()) return loadDemo();
     try {
-      const res = await apiFetch<{ logs: NotificationLog[] }>('/notifications/logs');
+      const qs = new URLSearchParams();
+      if (filters?.channel && filters.channel !== 'ALL') qs.set('channel', filters.channel);
+      if (filters?.trigger && filters.trigger !== 'ALL') qs.set('trigger', filters.trigger);
+      const query = qs.toString() ? `?${qs.toString()}` : '';
+      const res = await apiFetch<{ logs: NotificationLog[] }>(`/notifications/logs${query}`);
       return res.logs || [];
     } catch (err) {
       if (err instanceof ApiError && err.isNetworkOrDbDown) {
@@ -1475,6 +1671,293 @@ export const apiClient = {
       }
       throw err;
     }
+  },
+
+  async getNotificationSummary(): Promise<NotificationSummary> {
+    const loadDemo = async (): Promise<NotificationSummary> => {
+      const rules = readDemoStore<AutomationRule>(
+        STORAGE_KEYS.demoAutomationRules,
+        DEMO_AUTOMATION_RULES,
+      );
+      const logs = await this.listNotificationLogs();
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const sentToday = logs.filter((l) => l.createdAt.slice(0, 10) === todayKey).length;
+      const byChannel = {
+        EMAIL: logs.filter((l) => l.channel === 'EMAIL').length,
+        WHATSAPP: logs.filter((l) => l.channel === 'WHATSAPP').length,
+        SMS: logs.filter((l) => l.channel === 'SMS').length,
+        IN_APP: logs.filter((l) => l.channel === 'IN_APP').length,
+      };
+      const latestRun = rules
+        .map((r) => r.lastRunAt)
+        .filter((d): d is string => Boolean(d))
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] || null;
+
+      return {
+        mode: 'DEMO_SANDBOX',
+        activeRules: rules.filter((r) => r.isEnabled).length,
+        totalRules: rules.length,
+        sentToday,
+        totalLogs: logs.length,
+        byChannel,
+        lastRunAt: latestRun,
+        integrations: DEMO_INTEGRATIONS,
+      };
+    };
+
+    if (isDemoModeActive()) return loadDemo();
+    try {
+      return await apiFetch<NotificationSummary>('/notifications/summary');
+    } catch (err) {
+      if (err instanceof ApiError && err.isNetworkOrDbDown) {
+        setDemoModeActive(true);
+        return loadDemo();
+      }
+      throw err;
+    }
+  },
+
+  async listAutomationRules(): Promise<AutomationRule[]> {
+    const loadDemo = () =>
+      readDemoStore<AutomationRule>(STORAGE_KEYS.demoAutomationRules, DEMO_AUTOMATION_RULES);
+
+    if (isDemoModeActive()) return loadDemo();
+    try {
+      const res = await apiFetch<AutomationRule[] | { rules: AutomationRule[] }>(
+        '/notifications/automations',
+      );
+      return Array.isArray(res) ? res : res.rules || [];
+    } catch (err) {
+      if (err instanceof ApiError && err.isNetworkOrDbDown) {
+        setDemoModeActive(true);
+        return loadDemo();
+      }
+      throw err;
+    }
+  },
+
+  async updateAutomationRule(
+    id: string,
+    input: Partial<
+      Pick<
+        AutomationRule,
+        'isEnabled' | 'channels' | 'configJson' | 'subjectTemplate' | 'bodyTemplate' | 'scheduleLabel'
+      >
+    >,
+  ): Promise<AutomationRule> {
+    if (isDemoModeActive()) {
+      const rules = readDemoStore<AutomationRule>(
+        STORAGE_KEYS.demoAutomationRules,
+        DEMO_AUTOMATION_RULES,
+      );
+      let updated: AutomationRule | null = null;
+      const next = rules.map((r) => {
+        if (r.id !== id) return r;
+        updated = {
+          ...r,
+          ...input,
+          updatedAt: new Date().toISOString(),
+        };
+        return updated;
+      });
+      if (!updated) throw new ApiError('Regla de automatización no encontrada', 404);
+      writeDemoStore(STORAGE_KEYS.demoAutomationRules, next);
+      return updated;
+    }
+
+    const res = await apiFetch<AutomationRule | { rule: AutomationRule }>(
+      `/notifications/automations/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      },
+    );
+    return 'rule' in res ? res.rule : res;
+  },
+
+  async runAutomations(input?: {
+    ruleCode?: string;
+    forceDemo?: boolean;
+  }): Promise<AutomationRunResult> {
+    if (isDemoModeActive()) {
+      const rules = readDemoStore<AutomationRule>(
+        STORAGE_KEYS.demoAutomationRules,
+        DEMO_AUTOMATION_RULES,
+      );
+      const clients = readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS);
+      const venues = getDemoVenuesState();
+      const services = getDemoServicesState();
+      const payments = readDemoStore<Payment>(STORAGE_KEYS.demoPayments, DEMO_PAYMENTS);
+      const demands = readDemoStore<DemandSubmission>(STORAGE_KEYS.demoDemands, DEMO_DEMANDS);
+      const existingLogs = readDemoStore<NotificationLog>(
+        STORAGE_KEYS.demoNotifLogs,
+        DEMO_NOTIFICATION_LOGS,
+      );
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const nowIso = new Date().toISOString();
+
+      const targetRules = rules.filter((r) =>
+        input?.ruleCode ? r.code === input.ruleCode : r.isEnabled,
+      );
+      const generated: NotificationLog[] = [];
+      const byChannel: Record<string, number> = { EMAIL: 0, WHATSAPP: 0, SMS: 0, IN_APP: 0 };
+      const sampleClient = clients[0];
+      const sampleVenue = venues[0];
+      const sampleService = services[0];
+
+      const updatedRules = rules.map((rule) => {
+        const shouldRun = targetRules.some((tr) => tr.id === rule.id);
+        if (!shouldRun) return rule;
+
+        let ruleGenerated = 0;
+        const alreadyToday = existingLogs.some(
+          (l) => l.automationRuleId === rule.id && l.createdAt.slice(0, 10) === todayKey,
+        );
+        if (alreadyToday && !input?.forceDemo) {
+          return { ...rule, lastRunAt: nowIso, lastRunCount: 0 };
+        }
+
+        const pendingPay = payments.find((p) => p.status === 'PENDING' || p.status === 'FAILED');
+        const pendingDemand = demands.find(
+          (d) =>
+            d.status === 'PENDIENTE_REVISION' ||
+            d.status === 'PENDIENTE_DOCUMENTACION_PAGO' ||
+            d.status === 'CONSULTA',
+        );
+        const targetClient =
+          (pendingPay && clients.find((c) => c.id === pendingPay.clientId)) || sampleClient;
+
+        const vars: Record<string, string | number> = {
+          firstName:
+            rule.code === 'STALE_DEMAND_FOLLOWUP' && pendingDemand
+              ? pendingDemand.applicantFirstName
+              : targetClient?.firstName || 'Elena',
+          serviceName:
+            rule.code === 'HR_CERT_EXPIRING'
+              ? 'Certificado Negativo de Delitos Sexuales'
+              : sampleService?.name || 'Entrenamientos Grupales',
+          venueName: sampleVenue?.name || 'ENTRENAR-T',
+          amount: pendingPay ? Number(pendingPay.amount).toFixed(2) : '65.00',
+          date: new Date(Date.now() + 86400000).toLocaleDateString('es-ES'),
+          qrToken: targetClient?.qrAccessToken || 'QR-ET-CLIENT-001',
+        };
+
+        const bodyRendered = renderTemplateText(rule.bodyTemplate, vars);
+        const subject = rule.subjectTemplate
+          ? renderTemplateText(rule.subjectTemplate, vars)
+          : null;
+
+        for (const ch of rule.channels) {
+          const recipientEmail =
+            ch === 'EMAIL'
+              ? (rule.code === 'STALE_DEMAND_FOLLOWUP' && pendingDemand
+                  ? pendingDemand.applicantEmail
+                  : targetClient?.email || 'cliente@entrenar-t.es')
+              : null;
+          const recipientPhone =
+            ch === 'WHATSAPP'
+              ? (rule.code === 'STALE_DEMAND_FOLLOWUP' && pendingDemand
+                  ? pendingDemand.applicantPhone
+                  : targetClient?.phone || '+34 600 100 004')
+              : null;
+
+          const log = appendDemoSandboxLog({
+            channel: ch,
+            trigger: rule.trigger,
+            recipientName: `${vars.firstName}${targetClient ? ` ${targetClient.lastName}` : ''}`,
+            recipientEmail,
+            recipientPhone,
+            subject: ch === 'EMAIL' ? subject : null,
+            bodyRendered,
+            clientId: targetClient?.id || null,
+            serviceId: sampleService?.id || null,
+            demandId: rule.code === 'STALE_DEMAND_FOLLOWUP' ? pendingDemand?.id || null : null,
+            automationRuleId: rule.id,
+            ruleCode: rule.code,
+          });
+          generated.push(log);
+          byChannel[ch] = (byChannel[ch] || 0) + 1;
+          ruleGenerated += 1;
+        }
+
+        return {
+          ...rule,
+          lastRunAt: nowIso,
+          lastRunCount: ruleGenerated,
+          totalSentCount: (rule.totalSentCount || 0) + ruleGenerated,
+        };
+      });
+
+      writeDemoStore(STORAGE_KEYS.demoAutomationRules, updatedRules);
+
+      return {
+        mode: 'DEMO_SANDBOX',
+        executedRules: targetRules.length,
+        totalGenerated: generated.length,
+        byChannel,
+        logs: generated,
+      };
+    }
+
+    return apiFetch<AutomationRunResult>('/notifications/automations/run', {
+      method: 'POST',
+      body: JSON.stringify(input || {}),
+    });
+  },
+
+  async sendTestNotification(
+    input: DemoTestNotificationPayload,
+  ): Promise<{ logs: NotificationLog[]; whatsappUrl?: string }> {
+    if (isDemoModeActive()) {
+      const clients = readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS);
+      const matchedClient = input.clientId
+        ? clients.find((c) => c.id === input.clientId)
+        : undefined;
+      const recipientName =
+        input.recipientName ||
+        (matchedClient ? `${matchedClient.firstName} ${matchedClient.lastName}` : 'Socio Prueba');
+      const recipientEmail = input.recipientEmail || matchedClient?.email || null;
+      const recipientPhone = input.recipientPhone || matchedClient?.phone || null;
+      const vars = {
+        firstName: matchedClient?.firstName || recipientName.split(/\s+/)[0] || 'Socio',
+        qrToken: matchedClient?.qrAccessToken || 'QR-ET-CLIENT-001',
+        venueName: 'Centro de Entrenamiento Dirigido ENTRENAR-T',
+        serviceName: 'Entrenamientos Grupales',
+        amount: '65.00',
+        date: new Date(Date.now() + 86400000).toLocaleDateString('es-ES'),
+      };
+      const renderedBody = renderTemplateText(input.body, vars);
+      const renderedSubject = input.subject
+        ? renderTemplateText(input.subject, vars)
+        : 'Notificación de prueba — ENTRENAR-T';
+      const channels: NotificationChannel[] =
+        input.channel === 'BOTH' ? ['EMAIL', 'WHATSAPP'] : [input.channel];
+
+      const logs: NotificationLog[] = [];
+      let whatsappUrl: string | undefined;
+
+      for (const ch of channels) {
+        const log = appendDemoSandboxLog({
+          channel: ch,
+          trigger: input.trigger || 'ACTIVITY_PRE_INFO',
+          recipientName,
+          recipientEmail: ch === 'EMAIL' ? recipientEmail || 'demo@entrenar-t.es' : null,
+          recipientPhone: ch === 'WHATSAPP' ? recipientPhone || '+34 600 100 004' : null,
+          subject: ch === 'EMAIL' ? renderedSubject : null,
+          bodyRendered: renderedBody,
+          clientId: matchedClient?.id || null,
+          ruleCode: 'MANUAL_DEMO_TEST',
+        });
+        if (log.whatsappUrl) whatsappUrl = log.whatsappUrl;
+        logs.push(log);
+      }
+      return { logs, whatsappUrl };
+    }
+
+    return apiFetch<{ logs: NotificationLog[]; whatsappUrl?: string }>('/notifications/test', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 
   async sendManualNotification(input: {
@@ -1665,6 +2148,14 @@ export const apiClient = {
         accessCheckIns: [],
       };
       writeDemoStore(STORAGE_KEYS.demoClients, [created, ...list]);
+      dispatchDemoClientEvent({
+        client: created,
+        trigger: 'CLIENT_WELCOME',
+        subject: `Bienvenido/a a ENTRENAR-T — Tu pase QR ${created.qrAccessToken}`,
+        body: `¡Bienvenido/a a ENTRENAR-T, ${created.firstName}! Tu código QR de acceso personal es ${created.qrAccessToken}.`,
+        ruleCode: 'CLIENT_WELCOME',
+      });
+
       return enrichClientsDemo([created])[0];
     }
 
@@ -3871,6 +4362,23 @@ export const apiClient = {
           createdAt: nowIso,
         },
       ]);
+
+      if (payload.invoiceType !== 'PRESUPUESTO') {
+        const matchedClient = created.clientId
+          ? readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS).find(
+              (c) => c.id === created.clientId,
+            )
+          : undefined;
+        dispatchDemoClientEvent({
+          client: matchedClient,
+          recipientName: created.recipientName,
+          trigger: 'INVOICE_ISSUED',
+          subject: `Factura ${invoiceNumber} emitida — ENTRENAR-T`,
+          body: `Tu factura ${invoiceNumber} de ENTRENAR-T por importe de ${totalAmount.toFixed(2)} € ya está emitida y sellada con VERI*FACTU.`,
+          ruleCode: 'INVOICE_ISSUED',
+        });
+      }
+
       return created;
     }
 
@@ -4044,6 +4552,18 @@ export const apiClient = {
         createdAt: nowIso,
       };
       writeDemoStore(STORAGE_KEYS.demoPayments, [created, ...list]);
+      if (created.status === 'PAID') {
+        const cli = readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS).find(
+          (c) => c.id === created.clientId,
+        );
+        dispatchDemoClientEvent({
+          client: cli,
+          trigger: 'PAYMENT_RECEIVED',
+          subject: `Confirmación de cobro (${Number(created.amount).toFixed(2)} €) | ENTRENAR-T`,
+          body: `Confirmamos la recepción de tu cobro de ${Number(created.amount).toFixed(2)} € en ENTRENAR-T. ¡Gracias!`,
+          ruleCode: 'PAYMENT_RECEIVED',
+        });
+      }
       return created;
     }
     const res = await apiFetch<Payment | { payment: Payment }>('/billing/payments', {
@@ -4068,7 +4588,20 @@ export const apiClient = {
       });
       writeDemoStore(STORAGE_KEYS.demoPayments, next);
       if (!updated) throw new ApiError('Pago no encontrado', 404);
-      return updated;
+      const paidPayment = updated as Payment;
+      if (status === 'PAID') {
+        const cli = readDemoStore<ClientProfile>(STORAGE_KEYS.demoClients, DEMO_CLIENTS).find(
+          (c) => c.id === paidPayment.clientId,
+        );
+        dispatchDemoClientEvent({
+          client: cli,
+          trigger: 'PAYMENT_RECEIVED',
+          subject: `Recibo confirmado (${Number(paidPayment.amount).toFixed(2)} €) | ENTRENAR-T`,
+          body: `Confirmamos la liquidación de tu recibo de ${Number(paidPayment.amount).toFixed(2)} € en ENTRENAR-T. ¡Gracias!`,
+          ruleCode: 'PAYMENT_RECEIVED',
+        });
+      }
+      return paidPayment;
     }
     const res = await apiFetch<Payment | { payment: Payment }>(
       `/billing/payments/${paymentId}/status`,

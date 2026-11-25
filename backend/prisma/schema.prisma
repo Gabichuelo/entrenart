@@ -223,6 +223,13 @@ enum NotificationTrigger {
   MEMBERSHIP_EXPIRING
   INVOICE_ISSUED
   HR_ALERT
+  CLIENT_WELCOME
+  CLASS_REMINDER_24H
+  PAYMENT_OVERDUE_REMINDER
+  PAYMENT_RECEIVED
+  INACTIVE_CLIENT_WINBACK
+  CLIENT_BIRTHDAY
+  STALE_DEMAND_FOLLOWUP
 }
 
 enum HolidayScope {
@@ -482,27 +489,58 @@ model ServiceNotificationTemplate {
   @@unique([serviceId, trigger, channel])
 }
 
-model NotificationLog {
-  id              String              @id @default(uuid())
-  serviceId       String?
-  demandId        String?
-  recipientUserId String?
-  recipientEmail  String?
-  recipientPhone  String?
-  channel         NotificationChannel
+model AutomationRule {
+  id              String                @id @default(uuid())
+  code            String                @unique
+  name            String
+  description     String
+  category        String
   trigger         NotificationTrigger
-  subject         String?
-  bodyRendered    String
-  status          String              @default("QUEUED")
-  errorMessage    String?
-  sentAt          DateTime?
-  createdAt       DateTime            @default(now())
+  channels        NotificationChannel[]
+  isEnabled       Boolean               @default(true)
+  scheduleLabel   String                @default("Diario 09:00")
+  configJson      Json                  @default("{}")
+  subjectTemplate String?
+  bodyTemplate    String
+  lastRunAt       DateTime?
+  lastRunCount    Int                   @default(0)
+  totalSentCount  Int                   @default(0)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
-  service       Service?          @relation(fields: [serviceId], references: [id])
-  demand        DemandSubmission? @relation(fields: [demandId], references: [id])
-  recipientUser User?             @relation(fields: [recipientUserId], references: [id])
+  notificationLogs NotificationLog[]
+
+  @@index([category, isEnabled])
+}
+
+model NotificationLog {
+  id               String              @id @default(uuid())
+  serviceId        String?
+  demandId         String?
+  clientId         String?
+  automationRuleId String?
+  recipientUserId  String?
+  recipientEmail   String?
+  recipientPhone   String?
+  channel          NotificationChannel
+  trigger          NotificationTrigger
+  subject          String?
+  bodyRendered     String
+  metadataJson     Json?
+  status           String              @default("QUEUED")
+  errorMessage     String?
+  sentAt           DateTime?
+  createdAt        DateTime            @default(now())
+
+  service        Service?          @relation(fields: [serviceId], references: [id])
+  demand         DemandSubmission? @relation(fields: [demandId], references: [id])
+  client         ClientProfile?    @relation(fields: [clientId], references: [id])
+  automationRule AutomationRule?   @relation(fields: [automationRuleId], references: [id])
+  recipientUser  User?             @relation(fields: [recipientUserId], references: [id])
 
   @@index([demandId])
+  @@index([clientId])
+  @@index([automationRuleId])
   @@index([recipientUserId])
   @@index([status, createdAt])
 }
@@ -562,6 +600,7 @@ model ClientProfile {
   bookings          Booking[]
   invoices          Invoice[]
   payments          Payment[]
+  notificationLogs  NotificationLog[]
 
   @@index([clientType, isActive])
   @@index([guardianId])

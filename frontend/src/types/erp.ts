@@ -77,7 +77,14 @@ export type NotificationTrigger =
   | 'BOOKING_CANCELLED'
   | 'MEMBERSHIP_EXPIRING'
   | 'INVOICE_ISSUED'
-  | 'HR_ALERT';
+  | 'HR_ALERT'
+  | 'CLIENT_WELCOME'
+  | 'CLASS_REMINDER_24H'
+  | 'PAYMENT_OVERDUE_REMINDER'
+  | 'PAYMENT_RECEIVED'
+  | 'INACTIVE_CLIENT_WINBACK'
+  | 'CLIENT_BIRTHDAY'
+  | 'STALE_DEMAND_FOLLOWUP';
 
 export interface User {
   id: string;
@@ -316,6 +323,8 @@ export interface NotificationLog {
   id: string;
   serviceId?: string | null;
   demandId?: string | null;
+  clientId?: string | null;
+  automationRuleId?: string | null;
   recipientUserId?: string | null;
   recipientEmail?: string | null;
   recipientPhone?: string | null;
@@ -325,10 +334,16 @@ export interface NotificationLog {
   bodyRendered: string;
   status: string;
   errorMessage?: string | null;
+  metadataJson?: Record<string, unknown> | null;
   sentAt?: string | null;
   createdAt: string;
   whatsappUrl?: string;
   service?: Pick<Service, 'id' | 'name' | 'code'> | null;
+  client?: Pick<
+    ClientProfile,
+    'id' | 'firstName' | 'lastName' | 'email' | 'phone' | 'qrAccessToken'
+  > | null;
+  automationRule?: Pick<AutomationRule, 'id' | 'code' | 'name' | 'category'> | null;
 }
 
 export interface ClientDocument {
@@ -1078,6 +1093,77 @@ export interface ExecutiveAnalytics {
   };
   venueProfitability: VenueProfitabilityRow[];
   quarterlyTaxes: QuarterlyTaxRow[];
+}
+
+// ============================================================================
+// FASE 6: PILOTO AUTOMÁTICO Y CENTRO DE NOTIFICACIONES DEMO
+// ============================================================================
+
+export type AutomationCategory = 'OPERACIONES' | 'RETENCION' | 'TESORERIA' | 'CAPTACION' | 'RRHH';
+
+export interface AutomationRule {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  category: AutomationCategory | string;
+  trigger: NotificationTrigger;
+  channels: NotificationChannel[];
+  isEnabled: boolean;
+  scheduleLabel: string;
+  configJson: Record<string, number | string | boolean>;
+  subjectTemplate?: string | null;
+  bodyTemplate: string;
+  lastRunAt?: string | null;
+  lastRunCount: number;
+  totalSentCount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface AutomationRunResult {
+  mode: 'DEMO_SANDBOX' | string;
+  executedRules: number;
+  totalGenerated: number;
+  byChannel: Record<string, number>;
+  logs: NotificationLog[];
+}
+
+export interface NotificationIntegrationStatus {
+  id: string;
+  name: string;
+  channel: string;
+  status: 'DEMO_SANDBOX' | 'CONNECTED' | 'READY' | string;
+  provider: string;
+  description: string;
+  envVars: string[];
+}
+
+export interface NotificationSummary {
+  mode: 'DEMO_SANDBOX' | string;
+  activeRules: number;
+  totalRules: number;
+  sentToday: number;
+  totalLogs: number;
+  byChannel: {
+    EMAIL: number;
+    WHATSAPP: number;
+    SMS: number;
+    IN_APP: number;
+  };
+  lastRunAt?: string | null;
+  integrations: NotificationIntegrationStatus[];
+}
+
+export interface DemoTestNotificationPayload {
+  channel: 'EMAIL' | 'WHATSAPP' | 'BOTH';
+  clientId?: string;
+  recipientName?: string;
+  recipientEmail?: string;
+  recipientPhone?: string;
+  trigger?: NotificationTrigger;
+  subject?: string;
+  body: string;
 }
 
 

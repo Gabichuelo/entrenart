@@ -21,6 +21,7 @@ import {
   TrendingUp,
   UserCheck,
   Users,
+  Zap,
 } from 'lucide-react';
 import { getNavItemsForRole } from '@/config/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -234,6 +235,13 @@ export function CommandPalette({
             hint: 'Fase 2',
             icon: Users,
             action: () => navigate('/crm'),
+          },
+          {
+            id: 'open-automations',
+            label: 'Piloto Automático y Notificaciones Demo (Email/WhatsApp)',
+            hint: 'Fase 6 Sandbox',
+            icon: Zap,
+            action: () => navigate('/automatizaciones'),
           },
           {
             id: 'new-venue',

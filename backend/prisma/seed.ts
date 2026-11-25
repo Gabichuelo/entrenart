@@ -2737,7 +2737,252 @@ async function main() {
     });
   }
 
-  console.log('Seed completado con éxito: 5 sedes, 11 servicios, 6 usuarios RBAC, convenio 2026, festivos, 4 series, 4 formularios, 6 planes, 9 plantillas, CRM, 3 demandas, 6 grupos, 12 sesiones, reservas, fichajes SHA-256, RRHH, 4 proveedores, 6 gastos, 4 facturas/presupuestos VERI*FACTU y 4 pagos.');
+  // 16. Piloto Automático (8 Reglas de Gimnasio) y 4 NotificationLog Demo Iniciales
+  const automationRulesData = [
+    {
+      code: 'CLASS_REMINDER_24H',
+      name: 'Recordatorio de Clase 24h',
+      description: 'Envía aviso automático antes de cada sesión reservada para reducir el absentismo (no-show).',
+      category: 'OPERACIONES',
+      trigger: NotificationTrigger.CLASS_REMINDER_24H,
+      channels: [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL],
+      isEnabled: true,
+      scheduleLabel: 'Cada hora',
+      configJson: { hoursBefore: 24 },
+      subjectTemplate: 'Recordatorio de tu próxima sesión: {{serviceName}} | ENTRENAR-T',
+      bodyTemplate:
+        'Hola {{firstName}}, te recordamos tu sesión de {{serviceName}} en {{venueName}} prevista para el {{date}}. Presenta tu pase QR ({{qrToken}}) al llegar.',
+    },
+    {
+      code: 'MEMBERSHIP_EXPIRING',
+      name: 'Renovación de Cuotas y Bonos',
+      description: 'Detecta cuotas próximas a vencer o bonos con pocas sesiones restantes para anticipar la renovación.',
+      category: 'RETENCION',
+      trigger: NotificationTrigger.MEMBERSHIP_EXPIRING,
+      channels: [NotificationChannel.EMAIL, NotificationChannel.WHATSAPP],
+      isEnabled: true,
+      scheduleLabel: 'Diario 09:00',
+      configJson: { daysBeforeExpiry: 7, minRemainingSessions: 2 },
+      subjectTemplate: 'Tu cuota o bono en {{venueName}} está próximo a renovarse',
+      bodyTemplate:
+        'Hola {{firstName}}, tu suscripción de {{serviceName}} en {{venueName}} vence o se agota alrededor del {{date}}. Renueva en recepción o con tu código {{qrToken}} para mantener tu plaza.',
+    },
+    {
+      code: 'PAYMENT_OVERDUE_REMINDER',
+      name: 'Aviso de Recibo / Cobro Pendiente',
+      description: 'Notifica automáticamente recibos pendientes o vencidos antes del envío de remesa SEPA.',
+      category: 'TESORERIA',
+      trigger: NotificationTrigger.PAYMENT_OVERDUE_REMINDER,
+      channels: [NotificationChannel.EMAIL, NotificationChannel.WHATSAPP],
+      isEnabled: true,
+      scheduleLabel: 'Diario 10:00',
+      configJson: { graceDays: 1 },
+      subjectTemplate: 'Recordatorio de pago pendiente ({{amount}} €) | ENTRENAR-T',
+      bodyTemplate:
+        'Hola {{firstName}}, consta un recibo pendiente de {{amount}} € en {{venueName}} con fecha {{date}}. Si ya lo has abonado o domicilias por SEPA, ignora este aviso.',
+    },
+    {
+      code: 'INACTIVE_CLIENT_WINBACK',
+      name: 'Recuperación de Socios Inactivos',
+      description: 'Detecta socios activos sin asistencia ni reserva reciente para invitarles a retomar sus entrenamientos.',
+      category: 'RETENCION',
+      trigger: NotificationTrigger.INACTIVE_CLIENT_WINBACK,
+      channels: [NotificationChannel.WHATSAPP],
+      isEnabled: true,
+      scheduleLabel: 'Lunes 10:00',
+      configJson: { inactiveDays: 14 },
+      subjectTemplate: '¡Te echamos de menos en {{venueName}}!',
+      bodyTemplate:
+        '¡Hola {{firstName}}! Hace días que no te vemos por {{venueName}}. ¿Reservamos tu próxima sesión de {{serviceName}} esta semana? Tu pase QR es {{qrToken}}.',
+    },
+    {
+      code: 'CLIENT_BIRTHDAY',
+      name: 'Felicitación de Cumpleaños',
+      description: 'Envía felicitación personalizada a los clientes que cumplen años dentro de la ventana configurada.',
+      category: 'RETENCION',
+      trigger: NotificationTrigger.CLIENT_BIRTHDAY,
+      channels: [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL],
+      isEnabled: true,
+      scheduleLabel: 'Diario 08:30',
+      configJson: { windowDays: 7 },
+      subjectTemplate: '¡Feliz cumpleaños, {{firstName}}! Regalo ENTRENAR-T',
+      bodyTemplate:
+        '¡Muchas felicidades {{firstName}}! Todo el equipo de ENTRENAR-T ({{venueName}}) te desea un gran día y te regala una sesión de invitación para compartir. Ref: {{qrToken}}.',
+    },
+    {
+      code: 'STALE_DEMAND_FOLLOWUP',
+      name: 'Seguimiento de Solicitudes Sin Responder',
+      description: 'Recuerda al interesado o solicita confirmación en demandas estancadas en CONSULTA o LISTA_ESPERA.',
+      category: 'CAPTACION',
+      trigger: NotificationTrigger.STALE_DEMAND_FOLLOWUP,
+      channels: [NotificationChannel.WHATSAPP, NotificationChannel.EMAIL],
+      isEnabled: true,
+      scheduleLabel: 'Diario 11:00',
+      configJson: { staleHours: 48 },
+      subjectTemplate: 'Seguimiento de tu solicitud en {{serviceName}} | ENTRENAR-T',
+      bodyTemplate:
+        'Hola {{firstName}}, seguimos revisando tu solicitud para {{serviceName}} en {{venueName}} recibida el {{date}}. Respóndenos si deseas confirmar horario o resolver dudas.',
+    },
+    {
+      code: 'HR_CERT_EXPIRING',
+      name: 'Caducidad de Certificados RRHH',
+      description: 'Avisa a dirección y al trabajador cuando caduca el Certificado de Delitos Sexuales o Socorrismo.',
+      category: 'RRHH',
+      trigger: NotificationTrigger.HR_ALERT,
+      channels: [NotificationChannel.EMAIL, NotificationChannel.WHATSAPP],
+      isEnabled: true,
+      scheduleLabel: 'Semanal Lunes',
+      configJson: { daysBeforeExpiry: 30 },
+      subjectTemplate: 'Aviso RRHH: documentación próxima a caducar ({{date}})',
+      bodyTemplate:
+        'Hola {{firstName}}, tu documento laboral obligatorio en {{venueName}} vence el {{date}}. Por favor, sube la renovación en el Portal RRHH.',
+    },
+    {
+      code: 'HR_MISSING_CLOCK_OUT',
+      name: 'Cierre de Fichaje Pendiente (ITSS)',
+      description: 'Alerta cuando una jornada laboral abierta supera el umbral de horas sin registrar salida.',
+      category: 'RRHH',
+      trigger: NotificationTrigger.HR_ALERT,
+      channels: [NotificationChannel.WHATSAPP, NotificationChannel.IN_APP],
+      isEnabled: true,
+      scheduleLabel: 'Diario 21:30',
+      configJson: { openShiftHours: 8 },
+      subjectTemplate: 'Recordatorio de fichaje de salida pendiente | ITSS',
+      bodyTemplate:
+        'Hola {{firstName}}, tienes una jornada iniciada en {{venueName}} el {{date}} sin registro de salida. Recuerda fichar al terminar o solicitar rectificación.',
+    },
+  ];
+
+  const ruleByCode: Record<string, string> = {};
+  for (const rule of automationRulesData) {
+    const savedRule = await prisma.automationRule.upsert({
+      where: { code: rule.code },
+      update: {
+        name: rule.name,
+        description: rule.description,
+        category: rule.category,
+        trigger: rule.trigger,
+        channels: rule.channels,
+        scheduleLabel: rule.scheduleLabel,
+        configJson: rule.configJson,
+        subjectTemplate: rule.subjectTemplate,
+        bodyTemplate: rule.bodyTemplate,
+      },
+      create: {
+        ...rule,
+        lastRunAt: now,
+        lastRunCount: 1,
+        totalSentCount: 1,
+      },
+    });
+    ruleByCode[rule.code] = savedRule.id;
+  }
+
+  // 4 NotificationLog demo iniciales (2 EMAIL y 2 WHATSAPP, idempotentes por ID fijo)
+  const demoLogsData = [
+    {
+      id: '00000000-0000-4000-f500-000000000001',
+      serviceId: serviceBySlug['entrenar-t-grupales'] ?? null,
+      demandId: null,
+      clientId: demoClientJavier?.id ?? null,
+      automationRuleId: ruleByCode['CLASS_REMINDER_24H'] ?? null,
+      recipientUserId: userByEmail['cliente@entrenar-t.es'] ?? null,
+      recipientEmail: 'cliente@entrenar-t.es',
+      recipientPhone: '+34 600 100 004',
+      channel: NotificationChannel.WHATSAPP,
+      trigger: NotificationTrigger.CLASS_REMINDER_24H,
+      subject: null,
+      bodyRendered:
+        'Hola Javier, te recordamos tu sesión de Entrenamientos Grupales en Centro de Entrenamiento Dirigido ENTRENAR-T prevista para hoy. Presenta tu pase QR (QR-ENTRENART-DEMO-CLIENTE-001) al llegar.',
+      metadataJson: {
+        deliveryMode: 'DEMO_SANDBOX',
+        provider: 'WHATSAPP_SANDBOX',
+        ruleCode: 'CLASS_REMINDER_24H',
+        recipientName: 'Javier Ruiz Cliente',
+      },
+      status: 'DEMO_WHATSAPP_DELIVERED',
+      sentAt: now,
+    },
+    {
+      id: '00000000-0000-4000-f500-000000000002',
+      serviceId: serviceBySlug['entrenar-t-individuales'] ?? null,
+      demandId: null,
+      clientId: demoClientJavier?.id ?? null,
+      automationRuleId: ruleByCode['PAYMENT_OVERDUE_REMINDER'] ?? null,
+      recipientUserId: userByEmail['cliente@entrenar-t.es'] ?? null,
+      recipientEmail: 'cliente@entrenar-t.es',
+      recipientPhone: '+34 600 100 004',
+      channel: NotificationChannel.EMAIL,
+      trigger: NotificationTrigger.PAYMENT_OVERDUE_REMINDER,
+      subject: 'Recordatorio de pago pendiente (471.90 €) | ENTRENAR-T',
+      bodyRendered:
+        'Hola Javier, consta un recibo pendiente de 471.90 € en Centro de Entrenamiento Dirigido ENTRENAR-T correspondiente a la factura F2026-2. Se incluirá en la próxima remesa SEPA.',
+      metadataJson: {
+        deliveryMode: 'DEMO_SANDBOX',
+        provider: 'SMTP_SANDBOX',
+        ruleCode: 'PAYMENT_OVERDUE_REMINDER',
+        recipientName: 'Javier Ruiz Cliente',
+      },
+      status: 'DEMO_EMAIL_DELIVERED',
+      sentAt: now,
+    },
+    {
+      id: '00000000-0000-4000-f500-000000000003',
+      serviceId: serviceBySlug['los-planos-natacion-ninos'] ?? null,
+      demandId: null,
+      clientId: guardianProfile.id,
+      automationRuleId: ruleByCode['MEMBERSHIP_EXPIRING'] ?? null,
+      recipientUserId: null,
+      recipientEmail: 'maria.sanchez@ejemplo.es',
+      recipientPhone: '+34 611 222 333',
+      channel: NotificationChannel.EMAIL,
+      trigger: NotificationTrigger.MEMBERSHIP_EXPIRING,
+      subject: 'Tu cuota o bono en Piscina Municipal Los Planos está próximo a renovarse',
+      bodyRendered:
+        'Hola María, el curso trimestral de Natación Niños (Leo García) en Piscina Municipal Los Planos finaliza próximamente. Confirma renovación para conservar el turno.',
+      metadataJson: {
+        deliveryMode: 'DEMO_SANDBOX',
+        provider: 'SMTP_SANDBOX',
+        ruleCode: 'MEMBERSHIP_EXPIRING',
+        recipientName: 'María Sánchez López',
+      },
+      status: 'DEMO_EMAIL_DELIVERED',
+      sentAt: now,
+    },
+    {
+      id: '00000000-0000-4000-f500-000000000004',
+      serviceId: serviceBySlug['oposiciones-pruebas-fisicas'] ?? null,
+      demandId: '00000000-0000-4000-b000-000000000201',
+      clientId: null,
+      automationRuleId: ruleByCode['STALE_DEMAND_FOLLOWUP'] ?? null,
+      recipientUserId: null,
+      recipientEmail: 'marcos.beltran@ejemplo.es',
+      recipientPhone: '+34 633 111 222',
+      channel: NotificationChannel.WHATSAPP,
+      trigger: NotificationTrigger.STALE_DEMAND_FOLLOWUP,
+      subject: null,
+      bodyRendered:
+        'Hola Marcos, seguimos revisando tu solicitud para Preparación de oposiciones en Lugar Variable. Respóndenos si deseas concertar valoración inicial de marcas.',
+      metadataJson: {
+        deliveryMode: 'DEMO_SANDBOX',
+        provider: 'WHATSAPP_SANDBOX',
+        ruleCode: 'STALE_DEMAND_FOLLOWUP',
+        recipientName: 'Marcos Beltrán Gil',
+      },
+      status: 'DEMO_WHATSAPP_DELIVERED',
+      sentAt: now,
+    },
+  ];
+
+  for (const log of demoLogsData) {
+    await prisma.notificationLog.upsert({
+      where: { id: log.id },
+      update: {},
+      create: log,
+    });
+  }
+
+  console.log('Seed completado con éxito: 5 sedes, 11 servicios, 6 usuarios RBAC, convenio 2026, festivos, 4 series, 4 formularios, 6 planes, 9 plantillas, CRM, 3 demandas, 6 grupos, 12 sesiones, reservas, fichajes SHA-256, RRHH, 4 proveedores, 6 gastos, 4 facturas VERI*FACTU, 4 pagos, 8 automatizaciones y 4 logs demo.');
 }
 
 main()
