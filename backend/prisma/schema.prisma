@@ -1,0 +1,1209 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN_RECEPCION
+  TRABAJADOR
+  CLIENTE
+  INSPECTOR_LABORAL
+}
+
+enum VenueType {
+  TRAINING_CENTER
+  VARIABLE_LOCATION
+  MUNICIPAL_POOL
+  CULTURAL_CENTER
+  INSTITUTIONAL_EXTERNAL
+}
+
+enum ClientType {
+  INDIVIDUAL
+  MINOR
+  SPECIAL_NEEDS
+  INSTITUTION
+}
+
+enum DemandStatus {
+  CONSULTA
+  PENDIENTE_REVISION
+  LISTA_ESPERA
+  PENDIENTE_DOCUMENTACION_PAGO
+  CONFIRMADO
+  ACTIVO
+  BAJA
+}
+
+enum DocumentSource {
+  DIGITAL_SIGNATURE_CANVAS
+  SCANNED_PAPER
+  ADMIN_UPLOAD
+  CLIENT_UPLOAD
+}
+
+enum DocumentCategory {
+  ALTA_INSCRIPCION
+  CONSENTIMIENTO_MENOR
+  AUTORIZACION_MEDICA_RGPD
+  MANDATO_SEPA
+  NORMATIVA_INSTALACION
+  JUSTIFICANTE_PAGO
+  OTRO
+}
+
+enum DocumentStatus {
+  PENDIENTE
+  FIRMADO
+  VERIFICADO
+  RECHAZADO
+  CADUCADO
+}
+
+enum MembershipType {
+  CUOTA_MENSUAL
+  CUOTA_TRIMESTRAL
+  CUOTA_ANUAL
+  BONO_SESIONES
+  CURSO_TEMPORADA
+  EVENTO_PUNTUAL
+}
+
+enum MembershipStatus {
+  ACTIVA
+  CONGELADA
+  PENDIENTE_PAGO
+  AGOTADA
+  CADUCADA
+  BAJA
+}
+
+enum BookingStatus {
+  RESERVADA
+  LISTA_ESPERA
+  ASISTIDA
+  NO_SHOW
+  CANCELADA_A_TIEMPO
+  CANCELADA_TARDIA
+}
+
+enum TimeEntryType {
+  CLOCK_IN
+  CLOCK_OUT
+  PAUSE_START
+  PAUSE_END
+}
+
+enum TimeEntryMethod {
+  WEB_PORTAL
+  MOBILE_APP
+  QR_TERMINAL
+  ADMIN_RECTIFICATION
+}
+
+enum RectificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LeaveType {
+  VACACIONES
+  ASUNTOS_PROPIOS
+  BAJA_MEDICA
+  PERMISO_RETRIBUIDO
+  HOSPITALIZACION
+  DEFUNCION
+  CONCILIACION_FAMILIAR
+  MATERNIDAD_PATERNIDAD
+  EXCEDENCIA
+  OTRO
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum HRAlertType {
+  SEX_OFFENDER_CERT_EXPIRING
+  SEX_OFFENDER_CERT_EXPIRED
+  LIFEGUARD_LICENSE_EXPIRING
+  LIFEGUARD_LICENSE_EXPIRED
+  OVERTIME_THRESHOLD
+  REST_PERIOD_VIOLATION
+  MISSING_CLOCK_IN
+  MISSING_CLOCK_OUT
+  INCOHERENT_TIMESTAMP
+  MISSING_MANDATORY_DOC
+  DISCIPLINARY_NOTICE
+  CONTRACT_EXPIRING
+}
+
+enum HRAlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum InvoiceType {
+  ORDINARIA
+  SIMPLIFICADA
+  RECTIFICATIVA
+  PRESUPUESTO
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  RECTIFIED
+  CANCELLED
+  ACCEPTED_QUOTE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  SEPA_DIRECT_DEBIT
+  BIZUM
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIAL
+}
+
+enum ExpenseCategory {
+  ALQUILER_INSTALACION
+  SUMINISTROS
+  NOMINAS_SS
+  MATERIAL_DEPORTIVO
+  MANTENIMIENTO
+  MARKETING
+  ASESORIA_LEGAL
+  SEGUROS
+  OTROS
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+  IN_APP
+}
+
+enum NotificationTrigger {
+  DEMAND_RECEIVED
+  DEMAND_WAITLIST
+  DEMAND_MISSING_DATA
+  DEMAND_DOCS_PENDING
+  DEMAND_CONFIRMED
+  ACTIVITY_PRE_INFO
+  ACTIVITY_DURING_INFO
+  ACTIVITY_POST_INFO
+  BOOKING_CONFIRMED
+  BOOKING_CANCELLED
+  WAITLIST_PROMOTED
+  MEMBERSHIP_EXPIRING
+  INVOICE_ISSUED
+  HR_ALERT
+}
+
+enum HolidayScope {
+  NATIONAL
+  AUTONOMIC
+  LOCAL
+}
+
+// ============================================================================
+// AUTH & AUDITORÍA
+// ============================================================================
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  phone        String?
+  role         Role      @default(CLIENTE)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  refreshTokens              RefreshToken[]
+  auditLogs                  AuditLog[]
+  clientProfile              ClientProfile?
+  employeeProfile            EmployeeProfile?
+  assignedDemands            DemandSubmission[]       @relation("DemandAssignee")
+  demandStatusChanges        DemandStatusHistory[]
+  notifications              NotificationLog[]
+  verifiedClientDocuments    ClientDocument[]         @relation("ClientDocVerifier")
+  recordedCheckIns           AccessCheckIn[]
+  recordedVariations         EmploymentVariation[]
+  requestedRectifications    TimeEntryRectification[] @relation("RectificationRequester")
+  reviewedRectifications     TimeEntryRectification[] @relation("RectificationReviewer")
+  reviewedLeaves             LeaveRequest[]
+  verifiedHRDocuments        HRDocument[]
+  resolvedHRAlerts           HRAlert[]
+  createdInvoices            Invoice[]
+  fiscalEvents               FiscalEventLog[]
+  recordedPayments           Payment[]
+  createdSepaRemittances     SepaRemittance[]
+  recordedExpenses           Expense[]
+
+  @@index([role, isActive])
+  @@index([deletedAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// INMUTABLE ESTRICTO: sin updatedAt ni deletedAt
+model AuditLog {
+  id          String   @id @default(uuid())
+  actorUserId String?
+  actorRole   Role?
+  action      String
+  entityType  String
+  entityId    String
+  beforeData  Json?
+  afterData   Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+// ============================================================================
+// MÓDULO 1: SEDES, SERVICIOS, FORMULARIOS DINÁMICOS Y DEMANDAS
+// ============================================================================
+
+model Venue {
+  id             String    @id @default(uuid())
+  code           String    @unique
+  name           String
+  slug           String    @unique
+  type           VenueType
+  colorHex       String
+  address        String?
+  city           String?
+  description    String?
+  businessRules  Json      @default("{}")
+  publicFormSlug String    @unique
+  isActive       Boolean   @default(true)
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  services           Service[]
+  formTemplates      FormTemplate[]
+  demandSubmissions  DemandSubmission[]
+  clientMemberships  ClientMembership[]
+  accessCheckIns     AccessCheckIn[]
+  activityGroups     ActivityGroup[]
+  classSessions      ClassSession[]
+  primaryEmployees   EmployeeProfile[]
+  timeEntries        TimeEntry[]
+  invoices           Invoice[]
+  expenses           Expense[]
+
+  @@index([type, isActive])
+  @@index([deletedAt])
+}
+
+model Service {
+  id                    String    @id @default(uuid())
+  venueId               String
+  code                  String    @unique
+  name                  String
+  slug                  String    @unique
+  description           String?
+  targetAudience        String?
+  defaultCapacity       Int       @default(12)
+  durationMinutes       Int       @default(60)
+  basePrice             Decimal   @db.Decimal(10, 2)
+  taxRate               Decimal   @default(21.00) @db.Decimal(5, 2)
+  cancellationHours     Int       @default(24)
+  requiresMedicalInfo   Boolean   @default(false)
+  requiresLegalGuardian Boolean   @default(false)
+  publicFormSlug        String    @unique
+  qrCodeUrl             String?
+  isActive              Boolean   @default(true)
+  sortOrder             Int       @default(0)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  deletedAt             DateTime?
+
+  venue                 Venue                         @relation(fields: [venueId], references: [id])
+  formTemplates         FormTemplate[]
+  demandSubmissions     DemandSubmission[]
+  notificationTemplates ServiceNotificationTemplate[]
+  notificationLogs      NotificationLog[]
+  membershipPlans       MembershipPlan[]
+  activityGroups        ActivityGroup[]
+  classSessions         ClassSession[]
+  invoiceLines          InvoiceLine[]
+  expenses              Expense[]
+
+  @@index([venueId, isActive])
+  @@index([deletedAt])
+}
+
+model FormTemplate {
+  id          String    @id @default(uuid())
+  venueId     String?
+  serviceId   String?
+  code        String    @unique
+  name        String
+  description String?
+  version     Int       @default(1)
+  schemaJson  Json
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  venue             Venue?             @relation(fields: [venueId], references: [id])
+  service           Service?           @relation(fields: [serviceId], references: [id])
+  demandSubmissions DemandSubmission[]
+
+  @@index([serviceId, isActive])
+  @@index([venueId, isActive])
+  @@index([deletedAt])
+}
+
+model DemandSubmission {
+  id                 String       @id @default(uuid())
+  venueId            String
+  serviceId          String
+  formTemplateId     String?
+  clientProfileId    String?
+  status             DemandStatus @default(CONSULTA)
+  applicantFirstName String
+  applicantLastName  String
+  applicantEmail     String
+  applicantPhone     String?
+  applicantDni       String?
+  isMinor            Boolean      @default(false)
+  guardianName       String?
+  guardianDni        String?
+  guardianPhone      String?
+  guardianEmail      String?
+  institutionName    String?
+  institutionCif     String?
+  hasMedicalNotes    Boolean      @default(false)
+  answersJson        Json         @default("{}")
+  internalNotes      String?
+  assignedToUserId   String?
+  submittedAt        DateTime     @default(now())
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  deletedAt          DateTime?
+
+  venue            Venue                 @relation(fields: [venueId], references: [id])
+  service          Service               @relation(fields: [serviceId], references: [id])
+  formTemplate     FormTemplate?         @relation(fields: [formTemplateId], references: [id])
+  clientProfile    ClientProfile?        @relation(fields: [clientProfileId], references: [id])
+  assignedToUser   User?                 @relation("DemandAssignee", fields: [assignedToUserId], references: [id])
+  statusHistory    DemandStatusHistory[]
+  notificationLogs NotificationLog[]
+  documents        ClientDocument[]
+
+  @@index([venueId, status])
+  @@index([serviceId, status])
+  @@index([applicantEmail])
+  @@index([deletedAt])
+}
+
+model DemandStatusHistory {
+  id              String        @id @default(uuid())
+  demandId        String
+  fromStatus      DemandStatus?
+  toStatus        DemandStatus
+  changedByUserId String?
+  notes           String?
+  createdAt       DateTime      @default(now())
+
+  demand        DemandSubmission @relation(fields: [demandId], references: [id], onDelete: Cascade)
+  changedByUser User?            @relation(fields: [changedByUserId], references: [id])
+
+  @@index([demandId, createdAt])
+}
+
+model ServiceNotificationTemplate {
+  id           String              @id @default(uuid())
+  serviceId    String
+  trigger      NotificationTrigger
+  channel      NotificationChannel
+  subject      String?
+  bodyTemplate String
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@unique([serviceId, trigger, channel])
+}
+
+model NotificationLog {
+  id              String              @id @default(uuid())
+  serviceId       String?
+  demandId        String?
+  recipientUserId String?
+  recipientEmail  String?
+  recipientPhone  String?
+  channel         NotificationChannel
+  trigger         NotificationTrigger
+  subject         String?
+  bodyRendered    String
+  status          String              @default("QUEUED")
+  errorMessage    String?
+  sentAt          DateTime?
+  createdAt       DateTime            @default(now())
+
+  service       Service?          @relation(fields: [serviceId], references: [id])
+  demand        DemandSubmission? @relation(fields: [demandId], references: [id])
+  recipientUser User?             @relation(fields: [recipientUserId], references: [id])
+
+  @@index([demandId])
+  @@index([recipientUserId])
+  @@index([status, createdAt])
+}
+
+// ============================================================================
+// MÓDULO 2: CRM DEPORTIVO, MENORES/TUTORES, DOCUMENTACIÓN Y CUOTAS/BONOS
+// ============================================================================
+
+model ClientProfile {
+  id                     String     @id @default(uuid())
+  userId                 String?    @unique
+  clientType             ClientType @default(INDIVIDUAL)
+  firstName              String
+  lastName               String
+  dniNie                 String?
+  birthDate              DateTime?  @db.Date
+  email                  String?
+  phone                  String?
+  address                String?
+  city                   String?
+  postalCode             String?
+
+  // Relación recursiva Tutor Legal -> Menores / Dependientes
+  guardianId             String?
+  guardianRelationship   String?
+  guardian               ClientProfile?  @relation("GuardianDependents", fields: [guardianId], references: [id])
+  dependents             ClientProfile[] @relation("GuardianDependents")
+
+  // Datos Entidades / Instituciones
+  institutionName        String?
+  institutionCif         String?
+  contactPersonName      String?
+
+  // Información médica protegida RGPD (Art. 9)
+  medicalInfoProtected   String?
+  medicalConsentSignedAt DateTime?
+  emergencyContactName   String?
+  emergencyContactPhone  String?
+
+  // Control de accesos y domiciliación SEPA
+  qrAccessToken          String     @unique
+  iban                   String?
+  sepaMandateRef         String?
+  sepaMandateSignedAt    DateTime?
+
+  notes                  String?
+  isActive               Boolean    @default(true)
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+  deletedAt              DateTime?
+
+  user              User?              @relation(fields: [userId], references: [id])
+  demandSubmissions DemandSubmission[]
+  documents         ClientDocument[]
+  memberships       ClientMembership[]
+  accessCheckIns    AccessCheckIn[]
+  bookings          Booking[]
+  invoices          Invoice[]
+  payments          Payment[]
+
+  @@index([clientType, isActive])
+  @@index([guardianId])
+  @@index([dniNie])
+  @@index([deletedAt])
+}
+
+model ClientDocument {
+  id               String           @id @default(uuid())
+  clientId         String
+  demandId         String?
+  title            String
+  category         DocumentCategory
+  source           DocumentSource
+  status           DocumentStatus   @default(PENDIENTE)
+  fileUrl          String?
+  signatureDataUrl String?
+  signedByName     String?
+  signedAt         DateTime?
+  verifiedByUserId String?
+  verifiedAt       DateTime?
+  expiresAt        DateTime?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  client         ClientProfile     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  demand         DemandSubmission? @relation(fields: [demandId], references: [id])
+  verifiedByUser User?             @relation("ClientDocVerifier", fields: [verifiedByUserId], references: [id])
+
+  @@index([clientId, category, status])
+  @@index([deletedAt])
+}
+
+model MembershipPlan {
+  id             String         @id @default(uuid())
+  venueId        String?
+  serviceId      String?
+  code           String         @unique
+  name           String
+  description    String?
+  type           MembershipType
+  price          Decimal        @db.Decimal(10, 2)
+  taxRate        Decimal        @default(21.00) @db.Decimal(5, 2)
+  durationDays   Int?
+  sessionCredits Int?
+  allowsFreeze   Boolean        @default(true)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  service     Service?           @relation(fields: [serviceId], references: [id])
+  memberships ClientMembership[]
+
+  @@index([serviceId, isActive])
+  @@index([deletedAt])
+}
+
+model ClientMembership {
+  id                String           @id @default(uuid())
+  clientId          String
+  planId            String
+  venueId           String?
+  status            MembershipStatus @default(ACTIVA)
+  startDate         DateTime         @db.Date
+  endDate           DateTime?        @db.Date
+  totalSessions     Int?
+  remainingSessions Int?
+  frozenFrom        DateTime?        @db.Date
+  frozenUntil       DateTime?        @db.Date
+  freezeReason      String?
+  autoRenew         Boolean          @default(false)
+  notes             String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  deletedAt         DateTime?
+
+  client         ClientProfile   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  plan           MembershipPlan  @relation(fields: [planId], references: [id])
+  venue          Venue?          @relation(fields: [venueId], references: [id])
+  accessCheckIns AccessCheckIn[]
+  bookings       Booking[]
+  payments       Payment[]
+
+  @@index([clientId, status])
+  @@index([endDate])
+  @@index([deletedAt])
+}
+
+model AccessCheckIn {
+  id               String   @id @default(uuid())
+  clientId         String
+  venueId          String
+  membershipId     String?
+  qrTokenUsed      String?
+  checkedInAt      DateTime @default(now())
+  method           String   @default("QR")
+  granted          Boolean  @default(true)
+  denialReason     String?
+  recordedByUserId String?
+  createdAt        DateTime @default(now())
+
+  client         ClientProfile     @relation(fields: [clientId], references: [id])
+  venue          Venue             @relation(fields: [venueId], references: [id])
+  membership     ClientMembership? @relation(fields: [membershipId], references: [id])
+  recordedByUser User?             @relation(fields: [recordedByUserId], references: [id])
+
+  @@index([clientId, checkedInAt])
+  @@index([venueId, checkedInAt])
+}
+
+// ============================================================================
+// MÓDULO 3: CALENDARIO, GRUPOS, SESIONES Y RESERVAS
+// ============================================================================
+
+model ActivityGroup {
+  id           String    @id @default(uuid())
+  venueId      String
+  serviceId    String
+  instructorId String?
+  code         String    @unique
+  name         String
+  level        String?
+  maxCapacity  Int       @default(12)
+  dayOfWeek    Int
+  startTime    String
+  endTime      String
+  validFrom    DateTime  @db.Date
+  validUntil   DateTime? @db.Date
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  venue      Venue            @relation(fields: [venueId], references: [id])
+  service    Service          @relation(fields: [serviceId], references: [id])
+  instructor EmployeeProfile? @relation(fields: [instructorId], references: [id])
+  sessions   ClassSession[]
+
+  @@index([venueId, serviceId, isActive])
+  @@index([instructorId])
+  @@index([deletedAt])
+}
+
+model ClassSession {
+  id                 String    @id @default(uuid())
+  venueId            String
+  serviceId          String
+  groupId            String?
+  instructorId       String?
+  title              String
+  startsAt           DateTime
+  endsAt             DateTime
+  capacity           Int
+  isCancelled        Boolean   @default(false)
+  cancellationReason String?
+  notes              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  venue      Venue            @relation(fields: [venueId], references: [id])
+  service    Service          @relation(fields: [serviceId], references: [id])
+  group      ActivityGroup?   @relation(fields: [groupId], references: [id])
+  instructor EmployeeProfile? @relation(fields: [instructorId], references: [id])
+  bookings   Booking[]
+
+  @@index([venueId, startsAt])
+  @@index([serviceId, startsAt])
+  @@index([instructorId, startsAt])
+  @@index([deletedAt])
+}
+
+model Booking {
+  id               String        @id @default(uuid())
+  sessionId        String
+  clientId         String
+  membershipId     String?
+  status           BookingStatus @default(RESERVADA)
+  waitlistPosition Int?
+  checkedInAt      DateTime?
+  cancelledAt      DateTime?
+  progressNote     String?
+  incidentNote     String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  session    ClassSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  client     ClientProfile     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  membership ClientMembership? @relation(fields: [membershipId], references: [id])
+
+  @@unique([sessionId, clientId])
+  @@index([clientId, status])
+  @@index([sessionId, status])
+}
+
+// ============================================================================
+// MÓDULO 4: RRHH, CONVENIO, FESTIVOS, FICHAJE INMUTABLE ITSS Y ALERTAS
+// ============================================================================
+
+model CollectiveAgreement {
+  id                   String    @id @default(uuid())
+  code                 String    @unique
+  name                 String
+  year                 Int
+  maxAnnualHours       Decimal   @db.Decimal(7, 2)
+  maxWeeklyHours       Decimal   @db.Decimal(5, 2)
+  minDailyRestHours    Decimal   @db.Decimal(4, 2)
+  minWeeklyRestHours   Decimal   @db.Decimal(4, 2)
+  annualVacationDays   Int
+  personalDays         Int
+  overtimeWarningRatio Decimal   @default(0.85) @db.Decimal(4, 2)
+  rulesJson            Json      @default("{}")
+  isActive             Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  deletedAt            DateTime?
+
+  holidays  PublicHoliday[]
+  employees EmployeeProfile[]
+
+  @@index([year, isActive])
+  @@index([deletedAt])
+}
+
+model PublicHoliday {
+  id          String       @id @default(uuid())
+  agreementId String?
+  date        DateTime     @db.Date
+  name        String
+  scope       HolidayScope
+  regionCode  String?
+  city        String?
+  year        Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  agreement CollectiveAgreement? @relation(fields: [agreementId], references: [id])
+
+  @@unique([date, scope, name])
+  @@index([year, scope])
+}
+
+model EmployeeProfile {
+  id                   String    @id @default(uuid())
+  userId               String    @unique
+  agreementId          String?
+  primaryVenueId       String?
+  employeeCode         String    @unique
+  dniNie               String    @unique
+  socialSecurityNumber String?
+  jobTitle             String
+  contractType         String
+  weeklyHours          Decimal   @db.Decimal(5, 2)
+  hireDate             DateTime  @db.Date
+  terminationDate      DateTime? @db.Date
+  iban                 String?
+  isActive             Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+  deletedAt            DateTime?
+
+  user               User                     @relation(fields: [userId], references: [id])
+  agreement          CollectiveAgreement?     @relation(fields: [agreementId], references: [id])
+  primaryVenue       Venue?                   @relation(fields: [primaryVenueId], references: [id])
+  variations         EmploymentVariation[]
+  timeEntries        TimeEntry[]
+  rectifications     TimeEntryRectification[]
+  leaveRequests      LeaveRequest[]
+  hrDocuments        HRDocument[]
+  hrAlerts           HRAlert[]
+  activityGroups     ActivityGroup[]
+  classSessions      ClassSession[]
+
+  @@index([isActive, primaryVenueId])
+  @@index([deletedAt])
+}
+
+model EmploymentVariation {
+  id                String   @id @default(uuid())
+  employeeId        String
+  variationType     String
+  effectiveDate     DateTime @db.Date
+  previousValueJson Json?
+  newValueJson      Json
+  reason            String?
+  recordedByUserId  String?
+  createdAt         DateTime @default(now())
+
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  recordedByUser User?           @relation(fields: [recordedByUserId], references: [id])
+
+  @@index([employeeId, effectiveDate])
+}
+
+// INMUTABLE ESTRICTO ITSS: sin updatedAt ni deletedAt
+model TimeEntry {
+  id              String          @id @default(uuid())
+  employeeId      String
+  venueId         String?
+  serverTimestamp DateTime        @default(now())
+  workDate        DateTime        @db.Date
+  entryType       TimeEntryType
+  method          TimeEntryMethod
+  ipAddress       String?
+  userAgent       String?
+  latitude        Decimal?        @db.Decimal(9, 6)
+  longitude       Decimal?        @db.Decimal(9, 6)
+  notes           String?
+  integrityHash   String          @unique
+  prevEntryHash   String?
+  createdAt       DateTime        @default(now())
+
+  employee       EmployeeProfile          @relation(fields: [employeeId], references: [id])
+  venue          Venue?                   @relation(fields: [venueId], references: [id])
+  rectifications TimeEntryRectification[]
+
+  @@index([employeeId, workDate])
+  @@index([serverTimestamp])
+}
+
+// APPEND-ONLY / INMUTABLE ESTRICTO ITSS: sin updatedAt ni deletedAt
+model TimeEntryRectification {
+  id                 String              @id @default(uuid())
+  originalEntryId    String
+  employeeId         String
+  requestedTimestamp DateTime
+  requestedEntryType TimeEntryType
+  reason             String
+  status             RectificationStatus @default(PENDING)
+  requestedByUserId  String
+  reviewedByUserId   String?
+  reviewedAt         DateTime?
+  reviewNotes        String?
+  integrityHash      String              @unique
+  createdAt          DateTime            @default(now())
+
+  originalEntry   TimeEntry       @relation(fields: [originalEntryId], references: [id])
+  employee        EmployeeProfile @relation(fields: [employeeId], references: [id])
+  requestedByUser User            @relation("RectificationRequester", fields: [requestedByUserId], references: [id])
+  reviewedByUser  User?           @relation("RectificationReviewer", fields: [reviewedByUserId], references: [id])
+
+  @@index([originalEntryId])
+  @@index([employeeId, status])
+  @@index([createdAt])
+}
+
+model LeaveRequest {
+  id                          String      @id @default(uuid())
+  employeeId                  String
+  type                        LeaveType
+  status                      LeaveStatus @default(PENDING)
+  startDate                   DateTime    @db.Date
+  endDate                     DateTime    @db.Date
+  totalDays                   Decimal     @db.Decimal(5, 2)
+  reason                      String?
+  justificationFileUrl        String?
+  agreementValidationSnapshot Json        @default("{}")
+  reviewedByUserId            String?
+  reviewedAt                  DateTime?
+  reviewNotes                 String?
+  createdAt                   DateTime    @default(now())
+  updatedAt                   DateTime    @updatedAt
+
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  reviewedByUser User?           @relation(fields: [reviewedByUserId], references: [id])
+
+  @@index([employeeId, status])
+  @@index([startDate, endDate])
+}
+
+model HRDocument {
+  id               String         @id @default(uuid())
+  employeeId       String
+  title            String
+  category         String
+  status           DocumentStatus @default(PENDIENTE)
+  fileUrl          String?
+  signatureDataUrl String?
+  signedAt         DateTime?
+  isMandatory      Boolean        @default(false)
+  issuedAt         DateTime?      @db.Date
+  expiresAt        DateTime?      @db.Date
+  verifiedByUserId String?
+  verifiedAt       DateTime?
+  notes            String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+
+  employee       EmployeeProfile @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  verifiedByUser User?           @relation(fields: [verifiedByUserId], references: [id])
+
+  @@index([employeeId, category])
+  @@index([expiresAt])
+  @@index([deletedAt])
+}
+
+model HRAlert {
+  id               String          @id @default(uuid())
+  employeeId       String?
+  type             HRAlertType
+  severity         HRAlertSeverity
+  title            String
+  description      String
+  dueDate          DateTime?       @db.Date
+  isResolved       Boolean         @default(false)
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  employee       EmployeeProfile? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  resolvedByUser User?            @relation(fields: [resolvedByUserId], references: [id])
+
+  @@index([isResolved, severity])
+  @@index([employeeId])
+}
+
+// ============================================================================
+// MÓDULO 5: FACTURACIÓN VERI*FACTU (RD 1007/2023), PAGOS, SEPA Y GASTOS
+// ============================================================================
+
+model InvoiceSeries {
+  id           String      @id @default(uuid())
+  code         String      @unique
+  name         String
+  invoiceType  InvoiceType
+  fiscalYear   Int
+  prefix       String
+  nextSequence Int         @default(1)
+  isActive     Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  invoices Invoice[]
+
+  @@index([fiscalYear, invoiceType])
+}
+
+// INMUTABILIDAD FISCAL: estrictamente SIN deletedAt
+model Invoice {
+  id                 String        @id @default(uuid())
+  seriesId           String
+  sequenceNumber     Int
+  invoiceNumber      String        @unique
+  invoiceType        InvoiceType
+  status             InvoiceStatus @default(ISSUED)
+  clientId           String?
+  venueId            String?
+  issueDate          DateTime      @default(now())
+  dueDate            DateTime?
+
+  // Snapshots fiscales obligatorios
+  issuerName         String
+  issuerNif          String
+  issuerAddress      String
+  recipientName      String
+  recipientNif       String?
+  recipientAddress   String?
+
+  // Importes
+  subtotal           Decimal       @db.Decimal(12, 2)
+  taxTotal           Decimal       @db.Decimal(12, 2)
+  totalAmount        Decimal       @db.Decimal(12, 2)
+  currency           String        @default("EUR")
+  notes              String?
+
+  // Self-relations: Rectificativa y Presupuesto origen
+  rectifiedInvoiceId String?
+  rectifiedInvoice   Invoice?      @relation("InvoiceRectification", fields: [rectifiedInvoiceId], references: [id])
+  rectifyingInvoices Invoice[]     @relation("InvoiceRectification")
+
+  sourceQuoteId      String?
+  sourceQuote        Invoice?      @relation("QuoteToInvoice", fields: [sourceQuoteId], references: [id])
+  generatedInvoices  Invoice[]     @relation("QuoteToInvoice")
+
+  // Encadenamiento y remisión VERI*FACTU RD 1007/2023
+  verifactuPrevHash  String?
+  verifactuHash      String        @unique
+  verifactuTimestamp DateTime
+  verifactuQrPayload String
+  verifactuStatus    String        @default("PENDING_AEAT")
+  verifactuAeatCsv   String?
+
+  createdByUserId    String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  series          InvoiceSeries    @relation(fields: [seriesId], references: [id])
+  client          ClientProfile?   @relation(fields: [clientId], references: [id])
+  venue           Venue?           @relation(fields: [venueId], references: [id])
+  createdByUser   User?            @relation(fields: [createdByUserId], references: [id])
+  lines           InvoiceLine[]
+  fiscalEventLogs FiscalEventLog[]
+  payments        Payment[]
+
+  @@unique([seriesId, sequenceNumber])
+  @@index([clientId, issueDate])
+  @@index([invoiceType, status])
+  @@index([verifactuStatus])
+}
+
+model InvoiceLine {
+  id              String   @id @default(uuid())
+  invoiceId       String
+  lineOrder       Int
+  serviceId       String?
+  description     String
+  quantity        Decimal  @db.Decimal(10, 2)
+  unitPrice       Decimal  @db.Decimal(10, 2)
+  discountPercent Decimal  @default(0.00) @db.Decimal(5, 2)
+  taxRate         Decimal  @db.Decimal(5, 2)
+  subtotal        Decimal  @db.Decimal(12, 2)
+  taxAmount       Decimal  @db.Decimal(12, 2)
+  totalAmount     Decimal  @db.Decimal(12, 2)
+  createdAt       DateTime @default(now())
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id])
+
+  @@index([invoiceId, lineOrder])
+}
+
+// INMUTABLE ESTRICTO VERI*FACTU: sin updatedAt ni deletedAt
+model FiscalEventLog {
+  id            String   @id @default(uuid())
+  invoiceId     String?
+  eventType     String
+  eventPayload  Json
+  prevEventHash String?
+  eventHash     String   @unique
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  invoice   Invoice? @relation(fields: [invoiceId], references: [id])
+  actorUser User?    @relation(fields: [actorUserId], references: [id])
+
+  @@index([invoiceId, createdAt])
+  @@index([eventType])
+}
+
+model Payment {
+  id               String        @id @default(uuid())
+  invoiceId        String?
+  clientId         String
+  membershipId     String?
+  sepaRemittanceId String?
+  amount           Decimal       @db.Decimal(12, 2)
+  method           PaymentMethod
+  status           PaymentStatus @default(PENDING)
+  reference        String?
+  paidAt           DateTime?
+  recordedByUserId String?
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  invoice        Invoice?          @relation(fields: [invoiceId], references: [id])
+  client         ClientProfile     @relation(fields: [clientId], references: [id])
+  membership     ClientMembership? @relation(fields: [membershipId], references: [id])
+  sepaRemittance SepaRemittance?   @relation(fields: [sepaRemittanceId], references: [id])
+  recordedByUser User?             @relation(fields: [recordedByUserId], references: [id])
+
+  @@index([clientId, status])
+  @@index([invoiceId])
+  @@index([sepaRemittanceId])
+}
+
+model SepaRemittance {
+  id                String   @id @default(uuid())
+  remittanceCode    String   @unique
+  creditorName      String
+  creditorIban      String
+  executionDate     DateTime @db.Date
+  totalAmount       Decimal  @db.Decimal(12, 2)
+  totalTransactions Int
+  status            String   @default("DRAFT")
+  xmlPayloadUrl     String?
+  xmlContent        String?
+  createdByUserId   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  createdByUser User?     @relation(fields: [createdByUserId], references: [id])
+  payments      Payment[]
+
+  @@index([executionDate, status])
+}
+
+model Supplier {
+  id              String           @id @default(uuid())
+  name            String
+  nif             String           @unique
+  email           String?
+  phone           String?
+  address         String?
+  iban            String?
+  defaultCategory ExpenseCategory?
+  isActive        Boolean          @default(true)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  deletedAt       DateTime?
+
+  expenses Expense[]
+
+  @@index([isActive])
+  @@index([deletedAt])
+}
+
+model Expense {
+  id               String          @id @default(uuid())
+  venueId          String?
+  serviceId        String?
+  supplierId       String?
+  category         ExpenseCategory
+  invoiceReference String?
+  description      String
+  expenseDate      DateTime        @db.Date
+  subtotal         Decimal         @db.Decimal(12, 2)
+  taxRate          Decimal         @default(21.00) @db.Decimal(5, 2)
+  taxAmount        Decimal         @db.Decimal(12, 2)
+  irpfRate         Decimal         @default(0.00) @db.Decimal(5, 2)
+  irpfAmount       Decimal         @default(0.00) @db.Decimal(12, 2)
+  totalAmount      Decimal         @db.Decimal(12, 2)
+  isPaid           Boolean         @default(false)
+  paidAt           DateTime?
+  receiptUrl       String?
+  recordedByUserId String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  deletedAt        DateTime?
+
+  venue          Venue?    @relation(fields: [venueId], references: [id])
+  service        Service?  @relation(fields: [serviceId], references: [id])
+  supplier       Supplier? @relation(fields: [supplierId], references: [id])
+  recordedByUser User?     @relation(fields: [recordedByUserId], references: [id])
+
+  @@index([venueId, expenseDate])
+  @@index([serviceId])
+  @@index([category, isPaid])
+  @@index([deletedAt])
+}

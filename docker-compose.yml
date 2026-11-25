@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: entrenart_erp_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: entrenart_erp
+      POSTGRES_USER: entrenart
+      POSTGRES_PASSWORD: entrenart_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U entrenart -d entrenart_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+    driver: local

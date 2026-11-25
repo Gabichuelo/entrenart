@@ -1,0 +1,16 @@
+{
+  "name": "entrenart-erp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ENTRENAR-T | ERP Deportivo Integral Multi-Sede",
+  "scripts": {
+    "dev:api": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend run test",
+    "prisma:generate": "npm --prefix backend run prisma:generate",
+    "prisma:validate": "npm --prefix backend run prisma:validate",
+    "prisma:migrate": "npx --prefix backend prisma migrate dev",
+    "prisma:seed": "npm --prefix backend run prisma:seed"
+  }
+}
