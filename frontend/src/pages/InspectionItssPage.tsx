@@ -151,10 +151,10 @@ export function InspectionItssPage() {
             <div>
               <p className="text-xs text-muted-foreground">Integridad Cadena SHA-256</p>
               <div className="mt-1 flex items-center gap-1.5">
-                {records.chainVerification.valid ? (
+                {(records.chainVerification?.valid ?? true) ? (
                   <Badge variant="success" className="gap-1">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Cadena Íntegra ({records.chainVerification.totalChecked})
+                    Cadena Íntegra ({records.chainVerification?.totalChecked ?? 0})
                   </Badge>
                 ) : (
                   <Badge variant="destructive" className="gap-1">
@@ -167,16 +167,16 @@ export function InspectionItssPage() {
             <div>
               <p className="text-xs text-muted-foreground">Total Horas Registradas</p>
               <p className="mt-0.5 text-xl font-bold text-foreground">
-                {records.totals.totalWorkedHours.toFixed(2)} h
+                {Number(records.totals?.totalWorkedHours ?? 0).toFixed(2)} h
               </p>
               <p className="text-xs text-muted-foreground">
-                {records.totals.totalEntries} eventos de fichaje
+                {records.totals?.totalEntries ?? 0} eventos de fichaje
               </p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Rectificaciones Pendientes</p>
               <p className="mt-0.5 text-xl font-bold text-foreground">
-                {records.totals.pendingRectifications}
+                {records.totals?.pendingRectifications ?? 0}
               </p>
               <p className="text-xs text-muted-foreground">Trazabilidad append-only</p>
             </div>

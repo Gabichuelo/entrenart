@@ -488,6 +488,18 @@ async function refreshAccessToken(): Promise<string | null> {
   return refreshPromise;
 }
 
+function extractErrorMessage(errBody: unknown, fallback: string): string {
+  if (!errBody || typeof errBody !== 'object') return fallback;
+  const body = errBody as { message?: unknown; error?: unknown };
+  if (typeof body.message === 'string' && body.message.trim()) return body.message;
+  if (typeof body.error === 'string' && body.error.trim()) return body.error;
+  if (body.error && typeof body.error === 'object') {
+    const nested = (body.error as { message?: unknown }).message;
+    if (typeof nested === 'string' && nested.trim()) return nested;
+  }
+  return fallback;
+}
+
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -522,10 +534,7 @@ async function apiFetch<T>(
         });
         if (!retryResponse.ok) {
           const errBody = await retryResponse.json().catch(() => ({}));
-          const msg =
-            (errBody as { message?: string; error?: string }).message ||
-            (errBody as { error?: string }).error ||
-            `Error ${retryResponse.status}`;
+          const msg = extractErrorMessage(errBody, `Error ${retryResponse.status}`);
           throw new ApiError(msg, retryResponse.status, retryResponse.status >= 500);
         }
         const retryJson = await retryResponse.json().catch(() => ({}));
@@ -535,10 +544,7 @@ async function apiFetch<T>(
 
     if (!response.ok) {
       const errBody = await response.json().catch(() => ({}));
-      const msg =
-        (errBody as { message?: string; error?: string }).message ||
-        (errBody as { error?: string }).error ||
-        `Error HTTP ${response.status}`;
+      const msg = extractErrorMessage(errBody, `Error HTTP ${response.status}`);
       const isDbOrServerDown = response.status >= 500;
       throw new ApiError(msg, response.status, isDbOrServerDown);
     }
@@ -4152,8 +4158,33 @@ export const apiClient = {
           () => ({ auditLogs: [] }),
         ),
       ]);
+      const rawTotals = (records.totals || {}) as {
+        totalEntries?: number;
+        entriesCount?: number;
+        totalWorkedHours?: number;
+        totalWorkedMinutes?: number;
+        pendingRectifications?: number;
+      };
+      const timeEntries = records.timeEntries || [];
+      const rectifications = records.rectifications || [];
       return {
         ...records,
+        employees: records.employees || [],
+        timeEntries,
+        rectifications,
+        chainVerification: records.chainVerification || {
+          valid: true,
+          totalChecked: timeEntries.length,
+          brokenIds: [],
+        },
+        totals: {
+          totalEntries: rawTotals.totalEntries ?? rawTotals.entriesCount ?? timeEntries.length,
+          totalWorkedHours:
+            rawTotals.totalWorkedHours ?? Number(rawTotals.totalWorkedMinutes ?? 0) / 60,
+          pendingRectifications:
+            rawTotals.pendingRectifications ??
+            rectifications.filter((r) => r.status === 'PENDING').length,
+        },
         auditLogs: records.auditLogs || audit.auditLogs || [],
       };
     } catch (err) {

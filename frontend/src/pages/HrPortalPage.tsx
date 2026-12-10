@@ -35,7 +35,7 @@ import {
   HR_ALERT_TYPE_LABELS,
   LEAVE_TYPE_LABELS,
 } from '@/data/demoSeed';
-import { apiClient, countWorkingDaysExcludingHolidays } from '@/lib/api';
+import { ApiError, apiClient, countWorkingDaysExcludingHolidays } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type {
   CollectiveAgreement,
@@ -163,7 +163,9 @@ export function HrPortalPage() {
         apiClient.listHolidays(),
         apiClient.listEmployees().catch(() => []),
         apiClient.listLeaves(),
-        apiClient.getLeaveBalance(),
+        apiClient
+          .getLeaveBalance()
+          .catch((err) => (err instanceof ApiError && err.status === 404 ? [] : Promise.reject(err))),
         apiClient.listHrDocuments(),
         apiClient.listHrAlerts(),
       ]);

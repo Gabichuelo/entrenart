@@ -31,7 +31,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useAuth } from '@/context/AuthContext';
 import { TIME_ENTRY_TYPE_LABELS } from '@/data/demoSeed';
-import { apiClient } from '@/lib/api';
+import { ApiError, apiClient } from '@/lib/api';
 import { formatLocalDateTime } from '@/lib/utils';
 import type {
   TimeEntry,
@@ -102,7 +102,9 @@ export function TimeClockPage() {
     setError(null);
     try {
       const [status, entries, rects, catalog] = await Promise.all([
-        apiClient.getTodayClockStatus(),
+        apiClient
+          .getTodayClockStatus()
+          .catch((err) => (err instanceof ApiError && err.status === 404 ? null : Promise.reject(err))),
         apiClient.listTimeEntries(),
         apiClient.listRectifications(),
         apiClient.getCatalog(),
@@ -111,7 +113,7 @@ export function TimeClockPage() {
       setRecentEntries(entries.slice(0, 20));
       setRectifications(rects);
       setVenues(catalog.venues);
-      if (!selectedVenueId && status.employee?.primaryVenueId) {
+      if (!selectedVenueId && status?.employee?.primaryVenueId) {
         setSelectedVenueId(status.employee.primaryVenueId);
       }
     } catch (err) {
